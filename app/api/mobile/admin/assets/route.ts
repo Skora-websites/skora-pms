@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { eq, desc } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clinicAssets, assetMaintenanceLogs } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
-import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -214,8 +213,8 @@ const assetLogsStore: AssetMaintenanceLog[] = [
  * Retrieve clinic biomedical equipment register, calibration alerts, and service history.
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
   const { searchParams } = req.nextUrl;
   const statusFilter = searchParams.get("status");
@@ -326,8 +325,8 @@ export async function GET(req: NextRequest) {
  * - "update_status": Change equipment state (breakdown, operational, etc.)
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
   let body: any;
   try {

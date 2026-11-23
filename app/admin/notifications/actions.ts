@@ -17,19 +17,20 @@ export type AdminNotifRow = {
   createdAt: Date;
 };
 
+function isAdminTier(role: string): boolean {
+  return role === "admin" || role === "manager" || role === "super_admin" || role === "super-admin";
+}
+
 /**
- * Notifications addressed to any doctor in the viewer's business. The doctor
- * dashboard keys its feed on `notifications.userId` = the acting doctor, so an
- * owner sees the union across the practices they own — never another
- * business's rows.
+ * Notifications addressed to any doctor in the viewer's business or to the viewer themselves.
  */
 export async function getAdminNotifications(): Promise<AdminNotifRow[]> {
   const user = await getCurrentUser();
-  if (!user) return [];
-  if (user.role !== "admin" && user.role !== "manager") return [];
+  if (!user || !isAdminTier(user.role)) return [];
 
   const { doctorIds } = await getBusinessScope();
-  if (doctorIds.length === 0) return [];
+  const targetIds = Array.from(new Set([...doctorIds, user.id]));
+  if (targetIds.length === 0) return [];
 
   const rows = await db
     .select({
@@ -42,7 +43,7 @@ export async function getAdminNotifications(): Promise<AdminNotifRow[]> {
       createdAt: notifications.createdAt,
     })
     .from(notifications)
-    .where(inArray(notifications.userId, doctorIds))
+    .where(inArray(notifications.userId, targetIds))
     .orderBy(desc(notifications.createdAt));
 
   const seen = new Map<number, AdminNotifRow>();
@@ -50,18 +51,36 @@ export async function getAdminNotifications(): Promise<AdminNotifRow[]> {
   return [...seen.values()];
 }
 
-/** Mark one row read. Scoped to the caller's business, so a foreign id no-ops. */
+/** Mark one row read. Scoped to the caller's business and user id, so a foreign id no-ops. */
 export async function markAdminNotificationRead(id: number): Promise<void> {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "admin" && user.role !== "manager")) return;
+  if (!user || !isAdminTier(user.role)) return;
 
   const { doctorIds } = await getBusinessScope();
-  if (doctorIds.length === 0) return;
+  const targetIds = Array.from(new Set([...doctorIds, user.id]));
+  if (targetIds.length === 0) return;
 
   await db
     .update(notifications)
-    .set({ read: true })
-    .where(and(eq(notifications.id, id), inArray(notifications.userId, doctorIds)));
+    .set({ read: true, updatedAt: new Date() })
+    .where(and(eq(notifications.id, id), inArray(notifications.userId, targetIds)));
+
+  revalidatePath("/admin/notifications");
+}
+
+/** Mark all notifications read for the admin viewer. */
+export async function markAllAdminNotificationsRead(): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user || !isAdminTier(user.role)) return;
+
+  const { doctorIds } = await getBusinessScope();
+  const targetIds = Array.from(new Set([...doctorIds, user.id]));
+  if (targetIds.length === 0) return;
+
+  await db
+    .update(notifications)
+    .set({ read: true, updatedAt: new Date() })
+    .where(and(inArray(notifications.userId, targetIds), eq(notifications.read, false)));
 
   revalidatePath("/admin/notifications");
 }
@@ -69,14 +88,15 @@ export async function markAdminNotificationRead(id: number): Promise<void> {
 /** Unread count for the shared header bell on the /admin shell. */
 export async function getAdminUnreadCount(): Promise<number> {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "admin" && user.role !== "manager")) return 0;
+  if (!user || !isAdminTier(user.role)) return 0;
 
   const { doctorIds } = await getBusinessScope();
-  if (doctorIds.length === 0) return 0;
+  const targetIds = Array.from(new Set([...doctorIds, user.id]));
+  if (targetIds.length === 0) return 0;
 
   const rows = await db
     .select({ id: notifications.id })
     .from(notifications)
-    .where(and(inArray(notifications.userId, doctorIds), eq(notifications.read, false)));
+    .where(and(inArray(notifications.userId, targetIds), eq(notifications.read, false)));
   return rows.length;
 }

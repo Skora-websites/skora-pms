@@ -2,8 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicalCertificates } from "@/lib/db/schema";
+import { rateLimit } from "@/lib/security/rate-limit";
 
 export const runtime = "nodejs";
+
+function maskPatientName(name: string): string {
+  if (!name) return "";
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      if (word.length <= 2) return word[0] + "*";
+      return word[0] + "*".repeat(Math.max(1, word.length - 2)) + word[word.length - 1];
+    })
+    .join(" ");
+}
 
 const FALLBACK_PUBLIC_CERTS = [
   {
@@ -48,6 +61,17 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ code: string }> }
 ) {
+  const ip = _req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (ip !== "unknown") {
+    const { allowed } = await rateLimit(`cert-verify:${ip}`, 30, 60_000);
+    if (!allowed) {
+      return NextResponse.json(
+        { ok: false, error: "Too many verification requests. Please try again shortly." },
+        { status: 429 }
+      );
+    }
+  }
+
   const { code } = await params;
   const normalized = decodeURIComponent(code).trim().toUpperCase();
 
@@ -70,7 +94,7 @@ export async function GET(
         certificate: {
           certificateNumber: c.certificateNumber,
           verificationCode: c.verificationCode,
-          patientName: c.patientName,
+          patientName: maskPatientName(c.patientName),
           patientAge: c.patientAge,
           patientGender: c.patientGender,
           certificateType: c.certificateType,
@@ -105,6 +129,7 @@ export async function GET(
       ok: true,
       certificate: {
         ...fallback,
+        patientName: maskPatientName(fallback.patientName),
         verifiedAt: new Date().toISOString(),
         isOfficial: true,
       },

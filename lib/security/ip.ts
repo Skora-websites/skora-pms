@@ -52,3 +52,12 @@ export async function getClientIp(): Promise<string> {
   // never receives spoofable forwarded headers in the first place.
   return "unknown";
 }
+
+/**
+ * Returns the 2-letter ISO country code when routed through Cloudflare Edge (e.g. "IN", "AE", "US").
+ * Returns null if not provided or running locally.
+ */
+export async function getCountryCode(): Promise<string | null> {
+  const h = await headers();
+  return h.get("cf-ipcountry")?.toUpperCase() || null;
+}

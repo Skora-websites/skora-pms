@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { and, eq, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicines } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
-import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -45,8 +44,8 @@ function deriveStockStatus(qty: number): StockStatus {
  *   ?status=all|in_stock|low_stock|out_of_stock
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
   const { searchParams } = req.nextUrl;
   const search = searchParams.get("search")?.trim() ?? "";
@@ -121,8 +120,8 @@ export async function GET(req: NextRequest) {
  * }
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
   let body: any;
   try {

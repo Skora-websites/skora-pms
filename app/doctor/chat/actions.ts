@@ -4,24 +4,37 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { chatRooms, messages, favorites, userChatSettings, users } from "@/lib/db/schema";
+import { chatRooms, messages, favorites, userChatSettings, users, clinicDoctors } from "@/lib/db/schema";
 import { getCurrentUser, hasPermission, homePathForRole } from "@/lib/auth/user";
 import { authRateLimit } from "@/lib/security/rate-limit";
 import { isDupKey } from "@/lib/db/dup";
 import { resolvePracticeDoctorId } from "@/lib/queries/doctor";
 
-async function getChatRoomId(): Promise<number> {
-  const [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, "Doctors Group"));
+async function getChatRoomId(user: { id: number; role: string; doctorId: number | null }): Promise<number> {
+  let anchorDoctorId = user.id;
+  if (user.role === "receptionist") {
+    anchorDoctorId = user.doctorId ?? user.id;
+  } else if (user.role === "admin" || user.role === "manager") {
+    const [clinicDoc] = await db
+      .select({ doctorId: clinicDoctors.doctorId })
+      .from(clinicDoctors)
+      .limit(1);
+    if (clinicDoc?.doctorId) {
+      anchorDoctorId = clinicDoc.doctorId;
+    }
+  }
+  const roomName = `Practice ${anchorDoctorId} Group`;
+  const [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, roomName));
   if (room) return Number(room.id);
   try {
     const [created] = await db
       .insert(chatRooms)
-      .values({ name: "Doctors Group", type: "group", createdAt: new Date(), updatedAt: new Date() });
+      .values({ name: roomName, type: "group", createdAt: new Date(), updatedAt: new Date() });
     return Number(created.insertId);
   } catch (err) {
     // Concurrent creation lost the race — the winner's row exists now.
     if (isDupKey(err)) {
-      const [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, "Doctors Group"));
+      const [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, roomName));
       if (room) return Number(room.id);
     }
     throw err;
@@ -31,18 +44,20 @@ async function getChatRoomId(): Promise<number> {
 async function authedUser() {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!["doctor", "receptionist"].includes(user.role)) {
+  if (!["doctor", "receptionist", "admin", "manager"].includes(user.role)) {
     redirect(homePathForRole(user.role));
   }
   return user;
 }
 
 /** Chat module requires the chat-view permission (nav already filters it). */
-async function requireChatView(user: { id: number }): Promise<boolean> {
+async function requireChatView(user: { id: number; role: string }): Promise<boolean> {
+  if (user.role === "admin" || user.role === "manager") return true;
   return hasPermission(user.id, "chat-view");
 }
 
-async function requireChatSend(user: { id: number }): Promise<boolean> {
+async function requireChatSend(user: { id: number; role: string }): Promise<boolean> {
+  if (user.role === "admin" || user.role === "manager") return true;
   return hasPermission(user.id, "chat-send");
 }
 
@@ -57,7 +72,7 @@ export async function sendChatMessage(
   const content = String(formData.get("content") ?? "").trim();
   if (!content) return { error: "Message cannot be empty." };
   if (content.length > 5000) return { error: "Message must be at most 5000 characters." };
-  const roomId = await getChatRoomId();
+  const roomId = await getChatRoomId(user);
 
   await db.insert(messages).values({
     chatRoomId: roomId,
@@ -82,7 +97,7 @@ export async function pollChatMessages(sinceId: number) {
     // Quietly return nothing so the poller just retries next tick.
     return [];
   }
-  const roomId = await getChatRoomId();
+  const roomId = await getChatRoomId(user);
   const rows = await db
     .select({
       id: messages.id,
@@ -161,7 +176,7 @@ export async function deleteChatMessage(messageId: number) {
 export async function toggleChatMute() {
   const user = await authedUser();
   if (!(await requireChatView(user))) return;
-  const roomId = await getChatRoomId();
+  const roomId = await getChatRoomId(user);
   const now = new Date();
   const [existing] = await db
     .select({ id: userChatSettings.id, muted: userChatSettings.muted })
@@ -201,7 +216,7 @@ export async function toggleChatMute() {
 export async function clearChat() {
   const user = await authedUser();
   if (!(await requireChatView(user))) return;
-  const roomId = await getChatRoomId();
+  const roomId = await getChatRoomId(user);
   const now = new Date();
   const [existing] = await db
     .select({ id: userChatSettings.id })

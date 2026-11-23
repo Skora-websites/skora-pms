@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, staffAttendances } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
-import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
 import { todayStr } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -41,10 +40,10 @@ export type AttendanceResponse = {
  * Daily staff attendance roster and shift metrics.
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "receptionist", "doctor", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
-  const doctorId = user.role === "doctor" ? user.id : (user.doctorId ?? user.id);
+  const doctorId = actor.scope.doctorIds[0] ?? actor.user.id;
   const dateParam = req.nextUrl.searchParams.get("date") ?? todayStr();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
     return apiError("Invalid date format. Expected YYYY-MM-DD.", 400);
@@ -158,10 +157,10 @@ export async function GET(req: NextRequest) {
  * }
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "receptionist", "doctor", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
-  const doctorId = user.role === "doctor" ? user.id : (user.doctorId ?? user.id);
+  const doctorId = actor.scope.doctorIds[0] ?? actor.user.id;
 
   let body: any;
   try {

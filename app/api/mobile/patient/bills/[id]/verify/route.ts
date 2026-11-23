@@ -78,28 +78,32 @@ export async function POST(
 
   const paidAmount = Number(payment.amount) / 100;
 
-  // 3. Update bill and insert audit transaction row
-  await db
-    .update(billings)
-    .set({
-      receivedAmount: sql`CAST(${bill.receivedAmount ?? "0"} AS DECIMAL(12,2)) + CAST(${paidAmount} AS DECIMAL(12,2))`,
-      pendingAmount: sql`GREATEST(0, CAST(${bill.pendingAmount ?? "0"} AS DECIMAL(12,2)) - CAST(${paidAmount} AS DECIMAL(12,2)))`,
-      status: "paid",
-      paymentMethod: "upi",
-    })
-    .where(eq(billings.id, billId));
+  // 3. Atomically update bill and insert doctor's income transaction row
+  const incomeDoctorId = bill.doctorId ?? bill.patientId;
 
-  await db.insert(transactions).values({
-    userId: bill.patientId,
-    type: 1, // income
-    amount: String(paidAmount),
-    date: todayStr(),
-    status: "approved",
-    billingId: bill.id,
-    referenceNumber: paymentId,
-    paymentMethod: "razorpay",
-    description: `Online payment via Razorpay for Bill #${bill.billNumber}`,
-    createdBy: "patient",
+  await db.transaction(async (tx) => {
+    await tx
+      .update(billings)
+      .set({
+        receivedAmount: sql`CAST(${bill.receivedAmount ?? "0"} AS DECIMAL(12,2)) + CAST(${paidAmount} AS DECIMAL(12,2))`,
+        pendingAmount: sql`GREATEST(0, CAST(${bill.pendingAmount ?? "0"} AS DECIMAL(12,2)) - CAST(${paidAmount} AS DECIMAL(12,2)))`,
+        status: "paid",
+        paymentMethod: "upi",
+      })
+      .where(eq(billings.id, billId));
+
+    await tx.insert(transactions).values({
+      userId: incomeDoctorId,
+      type: 1, // income attributed to provider ledger
+      amount: String(paidAmount),
+      date: todayStr(),
+      status: "approved",
+      billingId: bill.id,
+      referenceNumber: paymentId,
+      paymentMethod: "razorpay",
+      description: `Online payment via Razorpay for Bill #${bill.billNumber}`,
+      createdBy: "patient",
+    });
   });
 
   // Notify Patient

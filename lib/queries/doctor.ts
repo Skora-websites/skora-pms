@@ -201,7 +201,15 @@ export const getAppointmentInPractice = cache(async (doctorIds: number[], id: nu
 });
 
 export const getDoctorPatients = cache(async (doctorId: number, search?: string, startDate?: string, endDate?: string) => {
-  const conds = [eq(users.referenceRoleId, doctorId), eq(users.role, "patient")];
+  const conds = [
+    eq(users.role, "patient"),
+    or(
+      eq(users.referenceRoleId, doctorId),
+      sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.doctorId} = ${doctorId} AND ${appointments.patientId} = ${users.id})`,
+      sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${consultations.doctorId} = ${doctorId} AND ${consultations.patientId} = ${users.id})`,
+      sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${testBookings.doctorId} = ${doctorId} AND ${testBookings.patientId} = ${users.id})`
+    ),
+  ];
   if (search) {
     const like = `%${search}%`;
     conds.push(sql`(${users.name} LIKE ${like} OR ${users.phone} LIKE ${like} OR ${users.email} LIKE ${like})`);
@@ -252,7 +260,18 @@ export const getPatientById = cache(async (doctorId: number, patientId: number) 
       createdAt: users.createdAt,
     })
     .from(users)
-    .where(and(eq(users.id, patientId), eq(users.referenceRoleId, doctorId)));
+    .where(
+      and(
+        eq(users.id, patientId),
+        eq(users.role, "patient"),
+        or(
+          eq(users.referenceRoleId, doctorId),
+          sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.doctorId} = ${doctorId} AND ${appointments.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${consultations.doctorId} = ${doctorId} AND ${consultations.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${testBookings.doctorId} = ${doctorId} AND ${testBookings.patientId} = ${users.id})`
+        )
+      )
+    );
   if (!patient) return null;
 
   const [appts, consults] = await Promise.all([
@@ -795,9 +814,42 @@ export type ChatMessage = {
 };
 
 export const getChatData = cache(async (userId: number) => {
-  const [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, "Doctors Group"));
-  const chatRoom = room ?? (await db.insert(chatRooms).values({ name: "Doctors Group", type: "group", createdAt: new Date(), updatedAt: new Date() }).$returningId())[0];
-  const roomId = Number(chatRoom.id);
+  const [userRow] = await db
+    .select({ id: users.id, role: users.role, doctorId: users.doctorId })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  let anchorDoctorId = userId;
+  if (userRow?.role === "receptionist") {
+    anchorDoctorId = userRow.doctorId ?? userRow.id;
+  } else if (userRow?.role === "admin" || userRow?.role === "manager") {
+    const [clinicDoc] = await db
+      .select({ doctorId: clinicDoctors.doctorId })
+      .from(clinicDoctors)
+      .limit(1);
+    if (clinicDoc?.doctorId) {
+      anchorDoctorId = clinicDoc.doctorId;
+    }
+  }
+
+  const roomName = `Practice ${anchorDoctorId} Group`;
+  let [room] = await db.select().from(chatRooms).where(eq(chatRooms.name, roomName));
+  if (!room) {
+    try {
+      const [created] = await db.insert(chatRooms).values({
+        name: roomName,
+        type: "group",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      room = { id: Number(created.insertId), name: roomName, type: "group", createdAt: new Date(), updatedAt: new Date() };
+    } catch {
+      const [existing] = await db.select().from(chatRooms).where(eq(chatRooms.name, roomName));
+      room = existing ?? room;
+    }
+  }
+  const roomId = Number(room.id);
 
   const [settings] = await db
     .select()
@@ -839,7 +891,7 @@ export const getChatData = cache(async (userId: number) => {
 
   return {
     roomId,
-    roomName: chatRoom.name,
+    roomName: room.name,
     memberCount: Number(memberCountRow?.count ?? 0),
     muted: settings?.muted ?? false,
     messages: rows.map((m) => ({

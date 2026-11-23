@@ -15,6 +15,7 @@ import { rejectForeignOrigin } from "@/lib/security/csrf";
 import { MOBILE_API_LIMIT, authRateLimit } from "@/lib/security/rate-limit";
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { isPracticeAccessExpired } from "@/lib/queries/packages";
+import { isTrialExpired } from "@/lib/auth/trial";
 
 /**
  * Shared plumbing for the `/api/mobile/**` namespace.
@@ -192,6 +193,10 @@ export async function requireAdminActor(
   // guards, so an unauthorized caller still gets 401/403 rather than a 429.
   const throttled = await withThrottle(inner)();
   if (throttled instanceof Response) return throttled;
+
+  if (isTrialExpired(throttled)) {
+    return apiError("Subscription expired", 403);
+  }
 
   const scope = await getBusinessScope();
   if (scope.doctorIds.length > 0 && (await isPracticeAccessExpired(scope.doctorIds))) {

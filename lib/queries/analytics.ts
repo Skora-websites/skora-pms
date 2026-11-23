@@ -7,10 +7,12 @@ import {
   appointments,
   billings,
   clinicDoctors,
+  consultations,
   doctorClinics,
   doctorSchedules,
   followUpReminders,
   sessions,
+  testBookings,
   users,
 } from "@/lib/db/schema";
 import { todayStr } from "@/lib/utils";
@@ -461,7 +463,17 @@ export const getDashboardStats = cache(
       db
         .select({ count: sql<number>`count(*)` })
         .from(users)
-        .where(and(eq(users.role, "patient"), inArray(users.referenceRoleId, ids))),
+        .where(
+          and(
+            eq(users.role, "patient"),
+            or(
+              inArray(users.referenceRoleId, ids),
+              sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${inArray(appointments.doctorId, ids)} AND ${appointments.patientId} = ${users.id})`,
+              sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${inArray(consultations.doctorId, ids)} AND ${consultations.patientId} = ${users.id})`,
+              sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${inArray(testBookings.doctorId, ids)} AND ${testBookings.patientId} = ${users.id})`
+            )
+          )
+        ),
     ]);
 
     return {

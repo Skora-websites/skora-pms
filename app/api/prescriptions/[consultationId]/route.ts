@@ -7,10 +7,12 @@ import {
   consultationMedications,
   doctorClinics,
   users,
+  appointments,
 } from "@/lib/db/schema";
 import { requireApiDoctorOnly, requireApiRole } from "@/lib/auth/guard";
 import { audit } from "@/lib/security/audit-log";
 import { logger as log } from "@/lib/security/logger";
+import { verifyFileAccessToken } from "@/lib/security/access-tokens";
 
 export const runtime = "nodejs";
 
@@ -18,25 +20,30 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ consultationId: string }> }
 ) {
-  let doctorId: number | null = null;
-  let patientId: number | null = null;
-  let actorId = 0;
-
-  const doctor = await requireApiDoctorOnly();
-  if (doctor instanceof Response) {
-    const patient = await requireApiRole(["patient"]);
-    if (patient instanceof Response) return patient;
-    patientId = patient.id;
-    actorId = patient.id;
-  } else {
-    doctorId = doctor.id;
-    actorId = doctor.id;
-  }
-
   const { consultationId } = await params;
   const id = Number(consultationId);
   if (!Number.isInteger(id) || id <= 0) {
     return new Response("Not found", { status: 404 });
+  }
+
+  const token = _req.nextUrl.searchParams.get("token");
+  const hasValidToken = verifyFileAccessToken("prescription", id, token);
+
+  let doctorId: number | null = null;
+  let patientId: number | null = null;
+  let actorId = 0;
+
+  if (!hasValidToken) {
+    const doctor = await requireApiDoctorOnly();
+    if (doctor instanceof Response) {
+      const patient = await requireApiRole(["patient"]);
+      if (patient instanceof Response) return patient;
+      patientId = patient.id;
+      actorId = patient.id;
+    } else {
+      doctorId = doctor.id;
+      actorId = doctor.id;
+    }
   }
 
   const [consultation] = await db
@@ -49,11 +56,15 @@ export async function GET(
     return new Response("Not found", { status: 404 });
   }
 
-  if (doctorId !== null && consultation.doctorId !== doctorId) {
-    return new Response("Not found", { status: 404 });
-  }
-  if (patientId !== null && consultation.patientId !== patientId) {
-    return new Response("Not found", { status: 404 });
+  if (!hasValidToken) {
+    if (doctorId !== null && consultation.doctorId !== doctorId) {
+      return new Response("Not found", { status: 404 });
+    }
+    if (patientId !== null && consultation.patientId !== patientId) {
+      return new Response("Not found", { status: 404 });
+    }
+  } else {
+    actorId = consultation.doctorId;
   }
 
   const [patient] = consultation.patientId
@@ -71,6 +82,18 @@ export async function GET(
         .where(eq(users.id, consultation.patientId))
         .limit(1)
     : [null];
+
+  let fallbackPatientName: string | null = null;
+  if (!patient && consultation.appointmentId) {
+    const [appt] = await db
+      .select({ patientString: appointments.patientString, mobileNumber: appointments.mobileNumber })
+      .from(appointments)
+      .where(eq(appointments.id, consultation.appointmentId))
+      .limit(1);
+    if (appt?.patientString) {
+      fallbackPatientName = appt.patientString;
+    }
+  }
 
   const [doctorUser] = await db
     .select({
@@ -151,6 +174,14 @@ export async function GET(
             phone: patient.phone,
             city: patient.city ?? null,
           }
+        : fallbackPatientName
+        ? {
+            name: fallbackPatientName,
+            dob: null,
+            gender: null,
+            phone: null,
+            city: null,
+          }
         : null,
       doctor: doctorUser
         ? {
@@ -169,7 +200,7 @@ export async function GET(
     const element = React.createElement(PrescriptionPdf, { data: pdfData } as any);
     const buffer = await renderToBuffer(element as any);
 
-    const patientName = patient?.name?.replace(/[^\w\s-]/g, "").trim() || "patient";
+    const patientName = (patient?.name || fallbackPatientName)?.replace(/[^\w\s-]/g, "").trim() || "patient";
     return new Response(Buffer.from(buffer), {
       headers: {
         "Content-Type": "application/pdf",

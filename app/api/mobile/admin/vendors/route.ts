@@ -2,12 +2,12 @@ import { NextRequest } from "next/server";
 import { and, desc, eq, inArray, like, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { vendors } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
 import {
   apiOk,
   apiError,
   anchorDoctorId,
   resolveDoctorScope,
+  requireAdminActor,
 } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
@@ -35,8 +35,9 @@ export type VendorsResponse = {
  *   ?search=metro
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
+  const user = actor.user;
 
   const { searchParams } = req.nextUrl;
   const search = searchParams.get("search")?.trim() ?? "";
@@ -102,8 +103,9 @@ export async function GET(req: NextRequest) {
  * Create or update a diagnostic laboratory or medical supply vendor.
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
+  const user = actor.user;
 
   let body: any;
   try {

@@ -44,7 +44,7 @@ type PrefEvent =
  */
 export async function wantsNotification(
   userId: number,
-  channel: "email" | "sms" | "in_app",
+  channel: "email" | "sms" | "in_app" | "whatsapp",
   event: PrefEvent = "appointment_booking"
 ): Promise<boolean> {
   try {

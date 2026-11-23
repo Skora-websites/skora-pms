@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments, billings, billingTypes, consultations, transactions } from "@/lib/db/schema";
+import { appointments, billings, billingLineItems, billingTypes, consultations, transactions } from "@/lib/db/schema";
 import {
   requireWriteScope,
   ensurePatientInScope,
@@ -114,12 +114,47 @@ export async function createBill(
     });
     const billingId = Number(billResult.insertId);
 
-    if (!isCredit) {
-      const [billingType] = await tx
-        .select({ name: billingTypes.name })
-        .from(billingTypes)
-        .where(eq(billingTypes.id, billingTypeId));
+    const [billingType] = await tx
+      .select({ name: billingTypes.name })
+      .from(billingTypes)
+      .where(eq(billingTypes.id, billingTypeId));
 
+    // Persist itemized line items (Phase 2 Itemized Billing foundation)
+    let lineItems: Array<{ description: string; code?: string; quantity?: number; unitPrice: string; amount: string }> = [];
+    const lineItemsRaw = formData.get("line_items");
+    if (typeof lineItemsRaw === "string" && lineItemsRaw.trim()) {
+      try {
+        const parsedItems = JSON.parse(lineItemsRaw);
+        if (Array.isArray(parsedItems) && parsedItems.length > 0) {
+          lineItems = parsedItems;
+        }
+      } catch {
+        // Fallback to default single line item
+      }
+    }
+    if (lineItems.length === 0) {
+      lineItems = [
+        {
+          description: billingType?.name ?? notes ?? "Consultation & Clinical Services",
+          code: "SAC-999312",
+          quantity: 1,
+          unitPrice: amount,
+          amount: amount,
+        },
+      ];
+    }
+    for (const item of lineItems) {
+      await tx.insert(billingLineItems).values({
+        billingId,
+        description: (item.description || "Medical Service").slice(0, 255),
+        code: item.code ? item.code.slice(0, 50) : "SAC-999312",
+        quantity: Math.max(1, Number(item.quantity) || 1),
+        unitPrice: String(item.unitPrice || amount),
+        amount: String(item.amount || amount),
+      });
+    }
+
+    if (!isCredit) {
       await tx.insert(transactions).values({
         userId: doctorId,
         type: 1,

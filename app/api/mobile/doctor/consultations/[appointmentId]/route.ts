@@ -1,6 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import crypto from "node:crypto";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments, consultations, consultationMedications } from "@/lib/db/schema";
+import { appointments, consultations, consultationMedications, users } from "@/lib/db/schema";
 import {
   getAppointmentById,
   getBillingTypes,
@@ -8,6 +9,8 @@ import {
 } from "@/lib/queries/doctor";
 import { apiError, apiOk, anchorDoctorId, requireDoctorActor } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
+import { hashPassword } from "@/lib/auth/password";
+import { generateFileAccessToken } from "@/lib/security/access-tokens";
 
 export const runtime = "nodejs";
 
@@ -37,7 +40,38 @@ export async function GET(
     getBillingTypes(doctorId),
   ]);
 
-  return apiOk({ appointment, consultationId, billingTypes });
+  let consultation: any = null;
+  let medications: any[] = [];
+  let pdfUrl: string | null = null;
+
+  if (consultationId) {
+    const [c] = await db
+      .select()
+      .from(consultations)
+      .where(and(eq(consultations.id, consultationId), eq(consultations.doctorId, doctorId)))
+      .limit(1);
+    if (c) {
+      consultation = c;
+      medications = await db
+        .select({
+          id: consultationMedications.id,
+          medicineName: consultationMedications.medicineName,
+          dose: consultationMedications.dose,
+          frequency: consultationMedications.frequency,
+          duration: consultationMedications.duration,
+          refills: consultationMedications.refills,
+          instructions: consultationMedications.note,
+        })
+        .from(consultationMedications)
+        .where(eq(consultationMedications.consultationId, consultationId))
+        .orderBy(asc(consultationMedications.order));
+
+      const token = generateFileAccessToken("prescription", consultationId, 3600);
+      pdfUrl = `/api/prescriptions/${consultationId}?token=${token}`;
+    }
+  }
+
+  return apiOk({ appointment, consultationId, consultation, medications, billingTypes, pdfUrl });
 }
 
 /**
@@ -95,9 +129,30 @@ export async function POST(
   }
 
   const now = new Date();
-  const patientId = appt.patientId ?? 0;
+
+  let effectivePatientId = appt.patientId ?? 0;
 
   const consultationId = await db.transaction(async (tx) => {
+    // Walk-in / unlinked patient: auto-provision a patient account so Foreign Key constraints succeed
+    if (!effectivePatientId || effectivePatientId <= 0) {
+      const dummyPass = await hashPassword(crypto.randomBytes(16).toString("hex"));
+      const [newPatient] = await tx.insert(users).values({
+        name: appt.patientString?.trim() || "Walk-in Patient",
+        role: "patient",
+        referenceRoleId: doctorId,
+        phone: appt.mobileNumber || null,
+        password: dummyPass,
+        status: "active",
+        createdAt: now,
+        updatedAt: now,
+      });
+      effectivePatientId = Number(newPatient.insertId);
+      await tx
+        .update(appointments)
+        .set({ patientId: effectivePatientId, updatedAt: now })
+        .where(eq(appointments.id, appointmentId));
+    }
+
     const [existing] = await tx
       .select({ id: consultations.id })
       .from(consultations)
@@ -114,6 +169,7 @@ export async function POST(
       await tx
         .update(consultations)
         .set({
+          patientId: effectivePatientId,
           symptomsNote: symptomsNote?.trim() || null,
           examinationNote: examinationNote?.trim() || null,
           diagnosisNote: diagnosisNote.trim(),
@@ -121,7 +177,7 @@ export async function POST(
           medicationsNote: medicationsNote?.trim() || null,
           medicalHistory: medicalHistory?.trim() || null,
           followUpDate: followUpDate?.trim() || null,
-          followUpStatus: followUpDate?.trim() ? "pending" : "pending",
+          followUpStatus: "pending",
           prescriptionStatus: "issued",
           signedAt: now,
           signedByDoctorId: doctorId,
@@ -131,7 +187,7 @@ export async function POST(
         .where(eq(consultations.id, existing.id));
     } else {
       const [insertResult] = await tx.insert(consultations).values({
-        patientId,
+        patientId: effectivePatientId,
         doctorId,
         appointmentId,
         consultationDate: now,
@@ -198,10 +254,12 @@ export async function POST(
     return consultId;
   });
 
-  if (appt.patientId) {
+  const token = generateFileAccessToken("prescription", consultationId, 3600);
+
+  if (effectivePatientId) {
     void notifyUser({
-      userId: appt.patientId,
-      title: "Prescription Issued 💊",
+      userId: effectivePatientId,
+      title: "Prescription Issued",
       message: `Dr. ${user.name} has issued your digital prescription for ${diagnosisNote}. Tap to view.`,
       type: "prescription",
       link: "/records",
@@ -212,6 +270,6 @@ export async function POST(
     consultationId,
     appointmentId,
     status: "completed",
-    pdfUrl: `/api/prescriptions/${consultationId}`,
+    pdfUrl: `/api/prescriptions/${consultationId}?token=${token}`,
   });
 }

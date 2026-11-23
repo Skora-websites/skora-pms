@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Legacy Laravel reference app — not linted.
     "legacy/**",
     "storage/**",
+    // Mobile React Native app — separate project with its own tooling.
+    "skora-mobile/**",
   ]),
 ]);
 

@@ -1,6 +1,6 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { users, appointments, consultations, testBookings } from "@/lib/db/schema";
 import { getPatientById, getPatientPhotoPath } from "@/lib/queries/doctor";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { requireApiRole } from "@/lib/auth/guard";
@@ -41,8 +41,53 @@ export async function GET(
           inArray(users.referenceRoleId, scope.doctorIds)
         )
       );
-    if (!row?.referenceRoleId) return apiError("Patient not found", 404);
-    doctorId = row.referenceRoleId;
+    if (row?.referenceRoleId) {
+      doctorId = row.referenceRoleId;
+    } else {
+      const [appt] = await db
+        .select({ doctorId: appointments.doctorId })
+        .from(appointments)
+        .where(
+          and(
+            eq(appointments.patientId, patientId),
+            inArray(appointments.doctorId, scope.doctorIds)
+          )
+        )
+        .limit(1);
+      if (appt) {
+        doctorId = appt.doctorId;
+      } else {
+        const [consult] = await db
+          .select({ doctorId: consultations.doctorId })
+          .from(consultations)
+          .where(
+            and(
+              eq(consultations.patientId, patientId),
+              inArray(consultations.doctorId, scope.doctorIds)
+            )
+          )
+          .limit(1);
+        if (consult) {
+          doctorId = consult.doctorId;
+        } else {
+          const [test] = await db
+            .select({ doctorId: testBookings.doctorId })
+            .from(testBookings)
+            .where(
+              and(
+                eq(testBookings.patientId, patientId),
+                inArray(testBookings.doctorId, scope.doctorIds)
+              )
+            )
+            .limit(1);
+          if (test) {
+            doctorId = test.doctorId;
+          } else {
+            return apiError("Patient not found", 404);
+          }
+        }
+      }
+    }
   }
 
   const detail = await getPatientById(doctorId, patientId);

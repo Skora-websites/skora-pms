@@ -10,6 +10,18 @@ export const metadata: Metadata = {
   description: "Official online verification portal for SkoraCare issued medical and fitness certificates.",
 };
 
+function maskPatientName(name: string): string {
+  if (!name) return "";
+  return name
+    .trim()
+    .split(/\s+/)
+    .map((word) => {
+      if (word.length <= 2) return word[0] + "*";
+      return word[0] + "*".repeat(Math.max(1, word.length - 2)) + word[word.length - 1];
+    })
+    .join(" ");
+}
+
 const FALLBACK_PUBLIC_CERTS = [
   {
     certificateNumber: "MC-2026-4412",
@@ -164,7 +176,7 @@ export default async function CertificateVerifyPage({
                   <div className="flex items-center gap-1.5 text-xs text-slate-500 font-semibold uppercase">
                     <User className="w-3.5 h-3.5 text-emerald-600" /> Patient Details
                   </div>
-                  <div className="text-base font-bold text-slate-900">{cert.patientName}</div>
+                  <div className="text-base font-bold text-slate-900">{maskPatientName(cert.patientName)}</div>
                   <div className="text-xs text-slate-600">
                     {cert.patientAge ? `${cert.patientAge} Years` : "Age not specified"}
                     {cert.patientGender ? ` • ${cert.patientGender}` : ""}

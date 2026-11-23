@@ -2,8 +2,7 @@ import { NextRequest } from "next/server";
 import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { transactions, expenseTypes } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
-import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
 import { todayStr } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -53,10 +52,10 @@ const DEFAULT_CATEGORIES = [
  * Lists clinic expenses (transactions type = 2) with summary metrics and categories.
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
-  const doctorId = user.role === "doctor" ? user.id : (user.doctorId ?? user.id);
+  const doctorId = actor.scope.doctorIds[0] ?? actor.user.id;
   const today = todayStr();
   const currentMonthPrefix = today.slice(0, 7); // "YYYY-MM"
 
@@ -145,10 +144,11 @@ export async function GET(req: NextRequest) {
  * }
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["admin", "manager", "doctor", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
-  const doctorId = user.role === "doctor" ? user.id : (user.doctorId ?? user.id);
+  const user = actor.user;
+  const doctorId = actor.scope.doctorIds[0] ?? actor.user.id;
 
   let body: any;
   try {

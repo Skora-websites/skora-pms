@@ -168,7 +168,8 @@ export async function proxy(request: NextRequest) {
     "Permissions-Policy",
     [
       "camera=()",
-      "microphone=()",
+      // Microphone is permitted on this origin for doctor ambient AI consultation voice scribe.
+      "microphone=(self)",
       // Geolocation is used by the SOS emergency dispatch (patient +
       // doctor live tracking), so allow it on this origin.
       "geolocation=(self)",

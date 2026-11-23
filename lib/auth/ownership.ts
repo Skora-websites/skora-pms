@@ -1,17 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   users,
   appointments,
+  consultations,
+  testBookings,
   supportTickets,
 } from "@/lib/db/schema";
 
 /**
  * Verify that a patient belongs to the given doctor.
  *
- * Patients are linked to their doctor via `reference_role_id` (legacy
- * Laravel convention) — `doctor_id` is NULL for patient rows. Check both
- * so both data shapes work.
+ * Checks direct registration (reference_role_id) or clinical engagement
+ * (appointments, consultations, test bookings).
  */
 export async function ensurePatientOfDoctor(
   doctorId: number,
@@ -23,8 +24,13 @@ export async function ensurePatientOfDoctor(
     .where(
       and(
         eq(users.id, patientId),
-        eq(users.referenceRoleId, doctorId),
-        eq(users.role, "patient")
+        eq(users.role, "patient"),
+        or(
+          eq(users.referenceRoleId, doctorId),
+          sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.doctorId} = ${doctorId} AND ${appointments.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${consultations.doctorId} = ${doctorId} AND ${consultations.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${testBookings.doctorId} = ${doctorId} AND ${testBookings.patientId} = ${users.id})`
+        )
       )
     );
   return !!patient;

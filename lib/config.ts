@@ -12,6 +12,12 @@ function num(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/** Number-like env with fallback allowing 0. */
+function numOrZero(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
 // ── App identity ─────────────────────────────────────────────────────────
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -35,8 +41,9 @@ export const REDIS_URL = process.env.REDIS_URL?.trim() || undefined;
 export const IS_MULTI_INSTANCE_READY = Boolean(REDIS_URL);
 
 // ── Database (pool tuning; connection string lives in lib/db/index.ts) ───
-export const DB_POOL_CONNECTION_LIMIT = num(process.env.DB_POOL_CONNECTION_LIMIT, 10);
-export const DB_POOL_QUEUE_LIMIT = num(process.env.DB_POOL_QUEUE_LIMIT, 0);
+// Tuned for high-concurrency (10k+ users): 25 connections default, capped queue limit 100 to prevent unbounded memory growth.
+export const DB_POOL_CONNECTION_LIMIT = num(process.env.DB_POOL_CONNECTION_LIMIT, 25);
+export const DB_POOL_QUEUE_LIMIT = numOrZero(process.env.DB_POOL_QUEUE_LIMIT, 100);
 export const DB_CONNECT_TIMEOUT_MS = num(process.env.DB_CONNECT_TIMEOUT, 10_000);
 
 // ── Sessions ─────────────────────────────────────────────────────────────

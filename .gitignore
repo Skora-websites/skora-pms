@@ -108,4 +108,5 @@ test_users.ts
 /scripts/run_master_api_audit.mjs
 *.sql
 /scripts/export_production_db.mjs
+/scripts/qa_verification_report.json
 

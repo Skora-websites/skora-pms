@@ -22,6 +22,8 @@ function createClient() {
     // Cap the queue so a DB outage fails fast instead of unbounded memory growth.
     queueLimit: DB_POOL_QUEUE_LIMIT,
     namedPlaceholders: true,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10_000,
     // Enable SSL when DB_SSL=true (e.g. DigitalOcean managed MySQL,
     // AWS RDS, PlanetScale). Defaults to off for local dev.
     ssl:

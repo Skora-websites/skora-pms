@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
-import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { inArray } from "drizzle-orm";
+import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -45,11 +45,19 @@ const closureStore = new Map<string, ShiftClosureRecord>();
  * GET /api/mobile/admin/reconciliation — Today's cashier collection totals and drawer status.
  */
 export async function GET() {
-  const user = await requireApiRole(["admin", "manager", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
 
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
+
+    const conditions = [
+      eq(billings.billDate, todayStr),
+      isNull(billings.deletedAt),
+    ];
+    if (actor.scope.doctorIds.length > 0) {
+      conditions.push(inArray(billings.doctorId, actor.scope.doctorIds));
+    }
 
     const rows = await db
       .select({
@@ -61,12 +69,7 @@ export async function GET() {
         status: billings.status,
       })
       .from(billings)
-      .where(
-        and(
-          eq(billings.billDate, todayStr),
-          isNull(billings.deletedAt)
-        )
-      );
+      .where(and(...conditions));
 
     let totalInvoiced = 0;
     let totalCollected = 0;
@@ -131,8 +134,9 @@ export async function GET() {
  * POST /api/mobile/admin/reconciliation — Close and certify the daily cash drawer register.
  */
 export async function POST(request: Request) {
-  const user = await requireApiRole(["admin", "manager", "receptionist", "super_admin", "super-admin"]);
-  if (user instanceof Response) return user;
+  const actor = await requireAdminActor("/admin");
+  if (actor instanceof Response) return actor;
+  const user = actor.user;
 
   try {
     const body = await request.json();

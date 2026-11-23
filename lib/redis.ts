@@ -49,3 +49,65 @@ export function redisClient(): Redis | null {
 export function redisConfigured(): boolean {
   return Boolean(REDIS_URL);
 }
+
+/**
+ * Simple Redis get with JSON deserialization.
+ * Fails safely to null if Redis is not configured or fails.
+ */
+export async function redisCacheGet<T>(key: string): Promise<T | null> {
+  const r = redisClient();
+  if (!r) return null;
+  try {
+    const raw = await r.get(key);
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Simple Redis set with JSON serialization and TTL (in seconds).
+ * Fails safely without throwing if Redis is unavailable.
+ */
+export async function redisCacheSet(key: string, value: unknown, ttlSeconds = 300): Promise<void> {
+  const r = redisClient();
+  if (!r) return;
+  try {
+    const serialized = JSON.stringify(value);
+    await r.setex(key, ttlSeconds, serialized);
+  } catch {
+    // Fail silently so cache issue never breaks the application flow
+  }
+}
+
+/**
+ * Remove key or keys from Redis cache.
+ */
+export async function redisCacheDel(...keys: string[]): Promise<void> {
+  const r = redisClient();
+  if (!r || keys.length === 0) return;
+  try {
+    await r.del(...keys);
+  } catch {
+    // Fail silently
+  }
+}
+
+/**
+ * Cache-aside wrapper: reads from Redis first; if miss, executes fetcher, caches it, and returns.
+ */
+export async function redisCacheWrap<T>(
+  key: string,
+  ttlSeconds: number,
+  fetcher: () => Promise<T>
+): Promise<T> {
+  const cached = await redisCacheGet<T>(key);
+  if (cached !== null) return cached;
+  const result = await fetcher();
+  if (result !== undefined && result !== null) {
+    await redisCacheSet(key, result, ttlSeconds);
+  }
+  return result;
+}
+
