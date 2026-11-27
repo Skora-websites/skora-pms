@@ -10,6 +10,7 @@ import {
   ArrowUpRight,
   ClipboardList,
   PanelsTopLeft,
+  ShieldCheck,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import {
@@ -52,6 +53,41 @@ export default async function SuperAdminDashboardPage() {
         <StatCard icon={Users} tone="accent" label="Patients" value={stats.patients} hint="Across all clinics" />
         <StatCard icon={Building2} tone="amber" label="Clinics" value={stats.clinics} hint="Managed locations" />
         <StatCard icon={Headset} tone="rose" label="Open tickets" value={stats.openTickets} hint="Support queue" />
+      </div>
+
+      {/* Platform Operations Hub */}
+      <div className="mt-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Platform Hub</h2>
+          <span className="text-xs text-slate-400">Core administrative tools</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { icon: UserPlus, label: "Register Doctor", hint: "Create practitioner", href: "/super-admin/users" },
+            { icon: Building2, label: "Add Clinic", hint: "Register facility", href: "/super-admin/clinics" },
+            { icon: ClipboardList, label: "Masters Data", hint: "Specialties & tests", href: "/super-admin/masters" },
+            { icon: ShieldCheck, label: "Audit Logs", hint: "Security & access", href: "/super-admin/audit-logs" },
+            { icon: Newspaper, label: "Blog & Content", hint: "Health articles", href: "/super-admin/blogs" },
+            { icon: PanelsTopLeft, label: "Landing Page", hint: "Marketing CMS", href: "/super-admin/landing" },
+          ].map((q) => (
+            <Link
+              key={q.href}
+              href={q.href}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-brand-800 transition group-hover:bg-accent-200">
+                  <q.icon className="h-5 w-5" />
+                </span>
+                <ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-700" />
+              </div>
+              <div className="mt-3">
+                <p className="text-sm font-semibold text-ink">{q.label}</p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400">{q.hint}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {/* Growth charts */}
@@ -153,7 +189,7 @@ export default async function SuperAdminDashboardPage() {
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[1fr_380px]">
+      <div className="mt-6">
         {/* Recent doctors */}
         <div className="min-w-0">
           <div className="mb-4 flex items-center justify-between">
@@ -190,30 +226,6 @@ export default async function SuperAdminDashboardPage() {
               </tbody>
             </table>
           </div>
-        </div>
-
-        {/* Quick links */}
-        <div className="space-y-3">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Quick actions</h2>
-          {[
-            { icon: UserPlus, label: "Register a doctor", href: "/super-admin/users" },
-            { icon: Building2, label: "Add a clinic", href: "/super-admin/clinics" },
-            { icon: ClipboardList, label: "Update masters data", href: "/super-admin/masters" },
-            { icon: Newspaper, label: "Write a blog post", href: "/super-admin/blogs" },
-            { icon: PanelsTopLeft, label: "Edit landing page", href: "/super-admin/landing" },
-          ].map((q) => (
-            <Link
-              key={q.href}
-              href={q.href}
-              className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-accent-700">
-                <q.icon className="h-5 w-5" />
-              </span>
-              <span className="text-sm font-semibold text-ink">{q.label}</span>
-              <ArrowUpRight className="ml-auto h-4 w-4 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:text-brand-700" />
-            </Link>
-          ))}
         </div>
       </div>
     </div>

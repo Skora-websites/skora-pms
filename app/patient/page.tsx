@@ -10,6 +10,7 @@ import {
   FlaskConical,
   ReceiptText,
   FileText,
+  FolderHeart,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import { getPatientStats, getUpcomingPatientAppointments, getPatientConsultations } from "@/lib/queries/patient";
@@ -27,6 +28,51 @@ export default async function PatientDashboardPage() {
     getPatientConsultations(user.id),
   ]);
 
+  const careServices = [
+    {
+      icon: Stethoscope,
+      label: "Find a Doctor",
+      hint: "Specialists and clinics",
+      href: "/patient/find-doctor",
+      tone: "brand",
+    },
+    {
+      icon: CalendarDays,
+      label: "Book Visit",
+      hint: "In-clinic and video OPD",
+      href: "/patient/appointments/book",
+      tone: "accent",
+    },
+    {
+      icon: FileText,
+      label: "Prescriptions",
+      hint: "Digital Rx and dosages",
+      href: "/patient/prescriptions",
+      tone: "amber",
+    },
+    {
+      icon: FlaskConical,
+      label: "Test Reports",
+      hint: "Pathology and labs",
+      href: "/patient/test-reports",
+      tone: "teal",
+    },
+    {
+      icon: FolderHeart,
+      label: "Health Records",
+      hint: "Medical history and vitals",
+      href: "/patient/records",
+      tone: "violet",
+    },
+    {
+      icon: ReceiptText,
+      label: "My Bills",
+      hint: "Invoices and payment slips",
+      href: "/patient/bills",
+      tone: "rose",
+    },
+  ];
+
   return (
     <div>
       <PageHeader
@@ -34,6 +80,7 @@ export default async function PatientDashboardPage() {
         subtitle={`${upcomingAppointments.length} upcoming appointment${upcomingAppointments.length === 1 ? "" : "s"} · ${consultations.length} consultation${consultations.length === 1 ? "" : "s"}`}
       />
 
+      {/* KPI Stats Strip */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={CalendarDays} tone="brand" label="Upcoming visits" value={stats.upcoming} hint="Scheduled with your doctor" />
         <StatCard icon={CalendarCheck2} tone="accent" label="Completed visits" value={stats.completed} hint="Of all appointments" />
@@ -41,10 +88,39 @@ export default async function PatientDashboardPage() {
         <StatCard icon={Wallet} tone="rose" label="Total billed" value={formatINR(stats.billed)} hint="All time" />
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      {/* Care Services Navigation Strip */}
+      <div className="mt-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Care Services</h2>
+          <span className="text-xs text-slate-400">Quick patient actions</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {careServices.map((q) => (
+            <Link
+              key={q.href}
+              href={q.href}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-brand-800 transition group-hover:bg-brand-800 group-hover:text-white">
+                  <q.icon className="h-5 w-5" />
+                </span>
+                <ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-700" />
+              </div>
+              <div className="mt-3">
+                <p className="text-sm font-semibold text-ink">{q.label}</p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400">{q.hint}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Schedule & Health Records Section */}
+      <div className="mt-5 grid gap-5 lg:grid-cols-2">
         {/* Upcoming appointments */}
         <div>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Your appointments</h2>
             <Link href="/patient/appointments" className="group inline-flex items-center gap-1 text-xs font-semibold text-brand-800 hover:text-brand-600">
               View all <ArrowUpRight className="h-3.5 w-3.5" />
@@ -55,6 +131,7 @@ export default async function PatientDashboardPage() {
               icon={CalendarDays}
               title="No upcoming appointments"
               description="Book a visit with your doctor, or contact the front desk to schedule one."
+              action={{ href: "/patient/appointments/book", label: "Book Appointment" }}
             />
           ) : (
             <div className="space-y-3">
@@ -83,7 +160,12 @@ export default async function PatientDashboardPage() {
 
         {/* Recent consultations */}
         <div>
-          <h2 className="mb-4 text-[17px] font-semibold tracking-[-0.01em] text-ink">Recent consultations</h2>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Recent consultations</h2>
+            <Link href="/patient/prescriptions" className="group inline-flex items-center gap-1 text-xs font-semibold text-brand-800 hover:text-brand-600">
+              View all <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
           {consultations.length === 0 ? (
             <EmptyState
               icon={FileHeart}
@@ -116,33 +198,6 @@ export default async function PatientDashboardPage() {
               ))}
             </div>
           )}
-        </div>
-      </div>
-
-      {/* Quick actions */}
-      <div className="mt-6">
-        <h2 className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">Quick actions</h2>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            { icon: Stethoscope, label: "Find a doctor", href: "/patient/find-doctor" },
-            { icon: CalendarDays, label: "Book appointment", href: "/patient/appointments/book" },
-            { icon: FileText, label: "Prescriptions", href: "/patient/prescriptions" },
-            { icon: FlaskConical, label: "Test reports", href: "/patient/test-reports" },
-            { icon: ReceiptText, label: "My bills", href: "/patient/bills" },
-            { icon: FileHeart, label: "Health records", href: "/patient/records" },
-          ].map((q) => (
-            <Link
-              key={q.href}
-              href={q.href}
-              className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft"
-            >
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-accent-700">
-                <q.icon className="h-5 w-5" />
-              </span>
-              <span className="text-sm font-semibold text-ink">{q.label}</span>
-              <ArrowUpRight className="ml-auto h-4 w-4 text-slate-300 transition-all group-hover:translate-x-0.5 group-hover:text-brand-700" />
-            </Link>
-          ))}
         </div>
       </div>
     </div>

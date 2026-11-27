@@ -1,5 +1,21 @@
 import type { Metadata } from "next";
-import { CalendarDays, Stethoscope, Users, Wallet, IndianRupee, TrendingDown, Percent, Clock3 } from "lucide-react";
+import Link from "next/link";
+import {
+  CalendarDays,
+  Stethoscope,
+  Users,
+  Wallet,
+  IndianRupee,
+  TrendingDown,
+  Percent,
+  Clock3,
+  Building2,
+  CalendarPlus,
+  UserPlus,
+  CreditCard,
+  Clock,
+  ArrowUpRight,
+} from "lucide-react";
 import {
   getFirstBusinessName,
   getOwnerDashboard,
@@ -219,6 +235,41 @@ export default async function AdminOverviewPage() {
         {stats.map((s) => (
           <StatCard key={s.label} icon={s.icon} tone={s.tone} label={s.label} value={s.value} hint={s.hint} />
         ))}
+      </div>
+
+      {/* Operations Hub: Fast Clinic Management Actions */}
+      <div className="mt-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Operations Hub</h2>
+          <span className="text-xs text-slate-400">Quick management shortcuts</span>
+        </div>
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {[
+            { icon: CalendarPlus, label: "Book Visit", hint: "New appointment", href: "/admin/appointments/book" },
+            { icon: UserPlus, label: "Add Patient", hint: "Register patient", href: "/admin/patients/new" },
+            { icon: Building2, label: "Clinics", hint: "Branches & setup", href: "/admin/clinics" },
+            { icon: Users, label: "Staff Roster", hint: "Doctors & team", href: "/admin/staff" },
+            { icon: Clock, label: "Schedule", hint: "OPD hours & slots", href: "/admin/schedule" },
+            { icon: CreditCard, label: "Billing", hint: "Invoices & ledger", href: "/admin/billing" },
+          ].map((q) => (
+            <Link
+              key={q.href}
+              href={q.href}
+              className="group flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 transition-all hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-soft"
+            >
+              <div className="flex items-center justify-between">
+                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-100 text-brand-800 transition group-hover:bg-accent-200">
+                  <q.icon className="h-5 w-5" />
+                </span>
+                <ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-brand-700" />
+              </div>
+              <div className="mt-3">
+                <p className="text-sm font-semibold text-ink">{q.label}</p>
+                <p className="mt-0.5 truncate text-[11px] text-slate-400">{q.hint}</p>
+              </div>
+            </Link>
+          ))}
+        </div>
       </div>
 
       {isOwner && (

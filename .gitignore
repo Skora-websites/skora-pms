@@ -110,3 +110,5 @@ test_users.ts
 /scripts/export_production_db.mjs
 /scripts/qa_verification_report.json
 
+testsprite_tests/tmp/
+testsprite_tests/tmp/config.json
