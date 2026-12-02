@@ -84,6 +84,9 @@ export const api = {
 export type SosStatus = {
   id: number;
   status: string;
+  /** The patient's pickup point — the map anchors on this, never a constant. */
+  patientLatitude: number | null;
+  patientLongitude: number | null;
   doctor: {
     name: string | null;
     phone: string | null;

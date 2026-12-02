@@ -3,9 +3,10 @@
  * Ported from stitch screen 8: turn-by-turn banner, live map to the patient,
  * masked call, and the OTP verify entry that starts the consultation.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
+import * as Location from "expo-location";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { Screen, Card, PrimaryButton } from "../../src/components";
@@ -16,9 +17,11 @@ export default function SosNavigation() {
   const { requestId } = useLocalSearchParams<{ requestId: string }>();
   const id = Number(requestId);
   const [status, setStatus] = useState<SosStatus | null>(null);
+  const [ownPosition, setOwnPosition] = useState<{ lat: number; lng: number } | null>(null);
   const [otp, setOtp] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const mapRef = useRef<MapView | null>(null);
 
   const poll = useCallback(async () => {
     const res = await medswift.sosStatus(id);
@@ -31,6 +34,7 @@ export default function SosNavigation() {
     return () => clearInterval(t);
   }, [poll]);
 
+  // Camera follows the route: re-fit when either end moves.
   const markArrived = async () => {
     setBusy(true);
     await medswift.markArrived(id);
@@ -50,17 +54,59 @@ export default function SosNavigation() {
     router.push({ pathname: "/doctor/emr", params: { requestId: String(id) } });
   };
 
-  const patientCoord = {
-    latitude: 12.9716,
-    longitude: 77.5946,
-  };
+  // The doctor's own live GPS (foreground watch) — drives the self marker
+  // and the route line. The background task keeps streaming to the server
+  // independently.
+  useEffect(() => {
+    let sub: Location.LocationSubscription | null = null;
+    (async () => {
+      const { status: perm } = await Location.requestForegroundPermissionsAsync();
+      if (perm !== "granted") return;
+      sub = await Location.watchPositionAsync(
+        { accuracy: Location.Accuracy.High, timeInterval: 4000, distanceInterval: 5 },
+        (pos) => setOwnPosition({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+      );
+    })();
+    return () => sub?.remove();
+  }, []);
+
+  // Patient's REAL pickup point from the polled case row — never a constant.
+  const patientCoord =
+    status?.patientLatitude != null && status?.patientLongitude != null
+      ? { latitude: status.patientLatitude, longitude: status.patientLongitude }
+      : null;
+
+  // Camera follows the route: re-fit when either end moves.
+  useEffect(() => {
+    if (!mapRef.current || !patientCoord || !ownPosition) return;
+    mapRef.current.fitToCoordinates(
+      [patientCoord, { latitude: ownPosition.lat, longitude: ownPosition.lng }],
+      { edgePadding: { top: 80, right: 60, bottom: 80, left: 60 }, animated: true }
+    );
+  }, [ownPosition?.lat, ownPosition?.lng, patientCoord?.latitude, patientCoord?.longitude]);
 
   return (
     <Screen>
       <View style={styles.mapWrap}>
-        <MapView style={{ flex: 1 }} initialRegion={{ ...patientCoord, latitudeDelta: 0.03, longitudeDelta: 0.03 }}>
-          <Marker coordinate={patientCoord} title="Patient" pinColor={C.sosCrimson} />
-          <Polyline coordinates={[patientCoord]} strokeColor={C.clinicalTeal} strokeWidth={4} />
+        <MapView
+          ref={mapRef}
+          style={{ flex: 1 }}
+          initialRegion={{
+            latitude: patientCoord?.latitude ?? ownPosition?.lat ?? 12.9716,
+            longitude: patientCoord?.longitude ?? ownPosition?.lng ?? 77.5946,
+            latitudeDelta: 0.03,
+            longitudeDelta: 0.03,
+          }}
+        >
+          {patientCoord ? <Marker coordinate={patientCoord} title="Patient" pinColor={C.sosCrimson} /> : null}
+          {ownPosition ? <Marker coordinate={{ latitude: ownPosition.lat, longitude: ownPosition.lng }} title="You" pinColor={C.primary} /> : null}
+          {ownPosition && patientCoord ? (
+            <Polyline
+              coordinates={[{ latitude: ownPosition.lat, longitude: ownPosition.lng }, patientCoord]}
+              strokeColor={C.clinicalTeal}
+              strokeWidth={4}
+            />
+          ) : null}
         </MapView>
         <Pressable onPress={() => router.back()} style={styles.back}>
           <Ionicons name="arrow-back" size={22} color={C.onSurface} />

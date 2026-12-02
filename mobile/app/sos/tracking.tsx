@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import MapView, { Marker, Polyline } from "react-native-maps";
+import { useRef } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { Screen, Card, PrimaryButton, Badge } from "../../src/components";
@@ -18,6 +19,17 @@ export default function SosTracking() {
   const id = Number(requestId);
   const [status, setStatus] = useState<SosStatus | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const mapRef = useRef<MapView | null>(null);
+
+  // The patient's REAL pickup point from the case row — never a constant.
+  const patientCoord =
+    status?.patientLatitude != null && status?.patientLongitude != null
+      ? { latitude: status.patientLatitude, longitude: status.patientLongitude }
+      : null;
+  const doctorCoord =
+    status?.doctor?.liveLatitude != null
+      ? { latitude: Number(status.doctor.liveLatitude), longitude: Number(status.doctor.liveLongitude ?? 0) }
+      : null;
 
   const poll = useCallback(async () => {
     const res = await medswift.sosStatus(id);
@@ -29,6 +41,16 @@ export default function SosTracking() {
     const t = setInterval(poll, 4000);
     return () => clearInterval(t);
   }, [poll]);
+
+  // Camera follows the trip: whenever both ends are known, fit the viewport
+  // to the doctor→patient line so the moving marker never leaves the screen.
+  useEffect(() => {
+    if (!mapRef.current || !doctorCoord || !patientCoord) return;
+    mapRef.current.fitToCoordinates([doctorCoord, patientCoord], {
+      edgePadding: { top: 80, right: 60, bottom: 80, left: 60 },
+      animated: true,
+    });
+  }, [doctorCoord?.latitude, doctorCoord?.longitude, patientCoord?.latitude, patientCoord?.longitude]);
 
   const accepted = status?.status === "accepted" && status.doctor;
   // NOTE on the arrival code: in this system the secure arrival code is
@@ -46,30 +68,22 @@ export default function SosTracking() {
 
   return (
     <Screen>
-      {/* Map header */}
+      {/* Map header — camera re-fits as the doctor moves */}
       <View style={styles.mapWrap}>
         <MapView
+          ref={mapRef}
           style={{ flex: 1 }}
           initialRegion={{
-            latitude: Number(status?.doctor?.liveLatitude ?? 12.9716),
-            longitude: Number(status?.doctor?.liveLongitude ?? 77.5946),
+            latitude: doctorCoord?.latitude ?? patientCoord?.latitude ?? 12.9716,
+            longitude: doctorCoord?.longitude ?? patientCoord?.longitude ?? 77.5946,
             latitudeDelta: 0.05,
             longitudeDelta: 0.05,
           }}
         >
-          {status?.doctor?.liveLatitude ? (
-            <Marker coordinate={{ latitude: Number(status.doctor.liveLatitude), longitude: Number(status.doctor.liveLongitude ?? 0) }} title="Doctor" />
-          ) : null}
-          <Marker coordinate={{ latitude: 12.9716, longitude: 77.5946 }} title="You" pinColor={C.primary} />
-          {status?.doctor?.liveLatitude ? (
-            <Polyline
-              coordinates={[
-                { latitude: Number(status.doctor.liveLatitude), longitude: Number(status.doctor.liveLongitude ?? 0) },
-                { latitude: 12.9716, longitude: 77.5946 },
-              ]}
-              strokeColor={C.clinicalTeal}
-              strokeWidth={4}
-            />
+          {doctorCoord ? <Marker coordinate={doctorCoord} title="Doctor" /> : null}
+          {patientCoord ? <Marker coordinate={patientCoord} title="You" pinColor={C.primary} /> : null}
+          {doctorCoord && patientCoord ? (
+            <Polyline coordinates={[doctorCoord, patientCoord]} strokeColor={C.clinicalTeal} strokeWidth={4} />
           ) : null}
         </MapView>
         <Pressable onPress={() => router.back()} style={styles.back}>
