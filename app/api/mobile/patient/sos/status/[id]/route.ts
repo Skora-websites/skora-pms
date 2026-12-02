@@ -4,6 +4,7 @@ import { sosRequests, sosCases, users, billings } from "@/lib/db/schema";
 import { expireStalePendingRequest } from "@/lib/dispatch/expiry";
 import { sweepPendingRequest } from "@/lib/dispatch/discovery";
 import { escalateStaleRequest } from "@/lib/dispatch/escalation";
+import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
 import { requirePatientActor } from "@/app/api/mobile/_helpers";
 import { apiError, apiOk } from "@/app/api/mobile/_helpers";
 
@@ -113,7 +114,9 @@ export async function GET(
     if (d) {
       doctor = {
         name: d.name,
-        phone: d.phone,
+        // Masked (remediation S6): the raw number never leaves the server;
+        // the masked-call bridge connects the parties instead.
+        phone: maskPhone(d.phone),
         liveLatitude: d.caseLatitude ?? null,
         liveLongitude: d.caseLongitude ?? null,
         lastSeenAt: d.lastSeenAt ?? null,
@@ -152,6 +155,7 @@ export async function GET(
     rating,
     billingId,
     fare,
+    maskedCallAvailable: isExotelConfigured(),
   });
 }
 

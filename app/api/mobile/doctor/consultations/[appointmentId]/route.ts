@@ -40,8 +40,16 @@ export async function GET(
     getBillingTypes(doctorId),
   ]);
 
-  let consultation: any = null;
-  let medications: any[] = [];
+  let consultation: typeof consultations.$inferSelect | null = null;
+  let medications: Array<{
+    id: number;
+    medicineName: string;
+    dose: string | null;
+    frequency: string | null;
+    duration: string | null;
+    refills: number | null;
+    instructions: string | null;
+  }> = [];
   let pdfUrl: string | null = null;
 
   if (consultationId) {
@@ -102,9 +110,9 @@ export async function POST(
     return apiError("Patient consent is required before starting this consultation", 400);
   }
 
-  let body: any;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    body = (await req.json()) as Record<string, unknown>;
   } catch {
     return apiError("Invalid request body", 400);
   }
@@ -215,7 +223,7 @@ export async function POST(
         .delete(consultationMedications)
         .where(eq(consultationMedications.consultationId, consultId));
 
-      const newMeds: any[] = [];
+      const newMeds: Array<typeof consultationMedications.$inferInsert> = [];
       for (let i = 0; i < medications.length; i++) {
         const med = medications[i];
         if (med?.medicineName && String(med.medicineName).trim()) {

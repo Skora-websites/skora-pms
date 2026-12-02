@@ -123,9 +123,9 @@ export async function POST(req: NextRequest) {
   const actor = await requireAdminActor("/admin");
   if (actor instanceof Response) return actor;
 
-  let body: any;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    body = (await req.json()) as Record<string, unknown>;
   } catch {
     return apiError("Invalid JSON body.", 400);
   }

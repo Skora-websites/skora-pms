@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     businessDoctorIds: user.role === "admin" ? (await getBusinessScope()).doctorIds : [],
   });
 
-  let body: Record<string, unknown>;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
     body = await request.json();
   } catch {

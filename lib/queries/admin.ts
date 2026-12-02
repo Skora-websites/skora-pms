@@ -650,6 +650,7 @@ export type BusinessProfileRow = {
   phone: string | null;
   address: string | null;
   isActive: boolean | null;
+  gstin: string | null;
   createdAt: Date | null;
   clinicId: number | null;
   clinicName: string | null;
@@ -672,6 +673,7 @@ export const listBusinessProfiles = cache(async (businessIds: number[]): Promise
       phone: businesses.phone,
       address: businesses.address,
       isActive: businesses.isActive,
+      gstin: businesses.gstin,
       createdAt: businesses.createdAt,
       clinicId: businessClinics.clinicId,
       clinicName: doctorClinics.clinicName,

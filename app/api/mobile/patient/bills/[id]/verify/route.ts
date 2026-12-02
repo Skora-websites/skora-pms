@@ -8,6 +8,7 @@ import {
   verifyRazorpaySignature,
 } from "@/lib/packages/razorpay";
 import { todayStr } from "@/lib/utils";
+import { recordLedgerSplit } from "@/lib/billing/ledger";
 import { notifyUser } from "@/lib/notifications/service";
 
 export const runtime = "nodejs";
@@ -81,13 +82,20 @@ export async function POST(
   // 3. Atomically update bill and insert doctor's income transaction row
   const incomeDoctorId = bill.doctorId ?? bill.patientId;
 
+  // Status honesty fix (audit S-fix): a PARTIAL Razorpay payment must not
+  // mark the bill `paid`. The old code set status: "paid" unconditionally,
+  // leaving bills with pendingAmount > 0 and status paid — an inconsistency
+  // the ledger would then split on the wrong basis.
+  const newPending = Math.max(0, Number(bill.pendingAmount ?? "0") - paidAmount);
+  const newStatus = newPending <= 0 ? "paid" : "partial";
+
   await db.transaction(async (tx) => {
     await tx
       .update(billings)
       .set({
         receivedAmount: sql`CAST(${bill.receivedAmount ?? "0"} AS DECIMAL(12,2)) + CAST(${paidAmount} AS DECIMAL(12,2))`,
         pendingAmount: sql`GREATEST(0, CAST(${bill.pendingAmount ?? "0"} AS DECIMAL(12,2)) - CAST(${paidAmount} AS DECIMAL(12,2)))`,
-        status: "paid",
+        status: newStatus,
         paymentMethod: "upi",
       })
       .where(eq(billings.id, billId));
@@ -105,6 +113,10 @@ export async function POST(
       createdBy: "patient",
     });
   });
+
+  // Owner/doctor split at rest (spec Flow 5) — only when the bill is now
+  // fully paid. Idempotent + never throws.
+  if (newStatus === "paid") await recordLedgerSplit(billId);
 
   // Notify Patient
   if (bill.patientId) {

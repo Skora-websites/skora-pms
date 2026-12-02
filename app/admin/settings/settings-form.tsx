@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { Save } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { updateBusiness, type SettingsActionResult } from "./actions";
+import { updateBusiness, updateSosPricing, type SettingsActionResult } from "./actions";
 
 const initial: SettingsActionResult = { error: null };
 
@@ -15,6 +15,7 @@ export type BusinessProfile = {
   phone: string | null;
   address: string | null;
   isActive: boolean;
+  gstin?: string | null;
 };
 
 export function BusinessSettingsForm({ business }: { business: BusinessProfile }) {
@@ -83,6 +84,20 @@ export function BusinessSettingsForm({ business }: { business: BusinessProfile }
             placeholder="+91…"
           />
         </div>
+        <div>
+          <label htmlFor="gstin" className="label">GSTIN (optional)</label>
+          <input
+            id="gstin"
+            name="gstin"
+            maxLength={15}
+            defaultValue={business.gstin ?? ""}
+            className="input uppercase"
+            placeholder="29ABCDE1234F1Z5"
+          />
+          <p className="mt-1.5 text-xs text-slate-400">
+            Snapshotted onto GST invoices. Leave empty for a GST-exempt practice.
+          </p>
+        </div>
         <div className="sm:col-span-2">
           <label htmlFor="address" className="label">Address</label>
           <textarea
@@ -124,6 +139,128 @@ export function BusinessSettingsForm({ business }: { business: BusinessProfile }
         <button type="submit" disabled={pending} className="btn-primary disabled:opacity-60">
           <Save className="h-4 w-4" />
           {pending ? "Saving…" : "Save settings"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// ── SOS pricing (migration 0034) ─────────────────────────────────────────
+
+export type SosPricing = {
+  businessId: number;
+  baseFare: string;
+  perKm: string;
+  minFare: string;
+  surgeMultiplier: string;
+  surgeActive: boolean;
+  /** True when the business has no row yet — the form shows env defaults. */
+  isDefault: boolean;
+};
+
+export function SosPricingForm({ pricing }: { pricing: SosPricing }) {
+  const [state, formAction, pending] = useActionState(updateSosPricing, initial);
+  const router = useRouter();
+
+  useEffect(() => {
+    if (state !== initial && state.error === null) {
+      router.refresh();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state]);
+
+  return (
+    <form action={(fd) => { fd.set("id", String(pricing.businessId)); formAction(fd); }} className="mt-6 space-y-4">
+      <div className="grid gap-4 sm:grid-cols-3">
+        <div>
+          <label htmlFor="base_fare" className="label">Base fare (₹)</label>
+          <input
+            id="base_fare"
+            name="base_fare"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={pricing.baseFare}
+            className="input"
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="per_km" className="label">Per km (₹)</label>
+          <input
+            id="per_km"
+            name="per_km"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={pricing.perKm}
+            className="input"
+            required
+          />
+        </div>
+        <div>
+          <label htmlFor="min_fare" className="label">Minimum fare (₹)</label>
+          <input
+            id="min_fare"
+            name="min_fare"
+            type="number"
+            min="0"
+            step="0.01"
+            defaultValue={pricing.minFare}
+            className="input"
+            required
+          />
+        </div>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="surge_multiplier" className="label">Surge multiplier</label>
+          <input
+            id="surge_multiplier"
+            name="surge_multiplier"
+            type="number"
+            min="1"
+            max="5"
+            step="0.05"
+            defaultValue={pricing.surgeMultiplier}
+            className="input"
+            required
+          />
+          <p className="mt-1 text-xs text-slate-400">
+            1.00 = no surge. Applied to the whole fare while surge is active.
+          </p>
+        </div>
+        <div>
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm text-ink pt-6">
+            <input
+              type="checkbox"
+              name="surge_active"
+              value="true"
+              defaultChecked={pricing.surgeActive}
+              className="h-4 w-4 rounded border-slate-300 text-brand-700 focus:ring-brand-600"
+            />
+            Surge active
+          </label>
+          <p className="mt-1 text-xs text-slate-400">
+            Toggle manually (e.g. nights, festivals). Auto-surge is not built.
+          </p>
+        </div>
+      </div>
+
+      {state.error && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</p>
+      )}
+      {state.error === null && state !== initial && (
+        <p className="rounded-xl border border-accent-200 bg-accent-50 px-4 py-3 text-sm text-accent-800">
+          SOS pricing saved — new emergency bills settle at these numbers.
+        </p>
+      )}
+
+      <div className="flex justify-end pt-1">
+        <button type="submit" disabled={pending} className="btn-primary disabled:opacity-60">
+          <Save className="h-4 w-4" />
+          {pending ? "Saving…" : "Save SOS pricing"}
         </button>
       </div>
     </form>

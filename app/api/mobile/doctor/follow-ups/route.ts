@@ -128,7 +128,7 @@ export async function GET() {
     list.sort((a, b) => a.followUpDate.localeCompare(b.followUpDate));
 
     return apiOk(list);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Doctor follow-ups error:", err);
     return apiError("Could not load doctor follow-ups", 500);
   }
@@ -182,7 +182,7 @@ export async function PATCH(request: Request) {
     }
 
     return apiOk({ success: true, id, status: nextStatus });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Update doctor follow-up error:", err);
     return apiError("Could not update follow-up", 500);
   }

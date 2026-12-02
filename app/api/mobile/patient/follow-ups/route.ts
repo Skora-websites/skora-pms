@@ -185,7 +185,7 @@ export async function GET() {
     });
 
     return apiOk(items);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to fetch patient follow-ups:", err);
     return apiError("Could not load follow-up reminders", 500);
   }

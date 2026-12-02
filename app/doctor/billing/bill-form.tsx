@@ -65,6 +65,28 @@ export function BillForm({
           <label htmlFor="notes" className="label">Notes (optional)</label>
           <input id="notes" name="notes" placeholder="e.g. Consultation + medicines" className="input" />
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="gst_rate" className="label">GST rate % (optional)</label>
+            <input
+              id="gst_rate"
+              name="gst_rate"
+              type="number"
+              min="0"
+              max="28"
+              step="0.01"
+              defaultValue="0"
+              className="input"
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              0 = GST-exempt (healthcare). Tax is split out of the total, not added on top.
+            </p>
+          </div>
+          <div>
+            <label htmlFor="place_of_supply" className="label">Place of supply (optional)</label>
+            <input id="place_of_supply" name="place_of_supply" className="input" placeholder="Karnataka" />
+          </div>
+        </div>
         {state.error && (
           <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{state.error}</p>
         )}

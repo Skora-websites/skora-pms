@@ -107,9 +107,9 @@ export async function POST(req: NextRequest) {
   if (actor instanceof Response) return actor;
   const user = actor.user;
 
-  let body: any;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    body = (await req.json()) as Record<string, unknown>;
   } catch {
     return apiError("Invalid JSON body", 400);
   }

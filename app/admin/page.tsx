@@ -226,7 +226,7 @@ export default async function AdminOverviewPage() {
       />
 
       {onboardingSteps && (
-        <div className="mb-4">
+        <div className="mb-5">
           <OnboardingChecklist steps={onboardingSteps} businessName={businessName ?? "your business"} />
         </div>
       )}
@@ -238,7 +238,7 @@ export default async function AdminOverviewPage() {
       </div>
 
       {/* Operations Hub: Fast Clinic Management Actions */}
-      <div className="mt-5">
+      <div className="mt-6">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Operations Hub</h2>
           <span className="text-xs text-slate-400">Quick management shortcuts</span>
@@ -273,7 +273,7 @@ export default async function AdminOverviewPage() {
       </div>
 
       {isOwner && (
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {rateCards.map((s) => (
             <StatCard key={s.label} icon={s.icon} tone={s.tone} label={s.label} value={s.value} hint={s.hint} />
           ))}
@@ -281,7 +281,7 @@ export default async function AdminOverviewPage() {
       )}
 
       {isOwner && (
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-6 grid gap-4 lg:grid-cols-2">
           {/* AR aging — who owes what, how old */}
           <div className="card overflow-hidden">
             <div className="border-b border-slate-100 px-6 py-4">
@@ -359,7 +359,7 @@ export default async function AdminOverviewPage() {
       )}
 
       {isOwner && clinicRows.length > 1 && (
-        <div className="mt-4 card overflow-hidden">
+        <div className="mt-6 card overflow-hidden">
           <div className="border-b border-slate-100 px-6 py-4">
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
               Clinics · revenue this month
@@ -382,7 +382,7 @@ export default async function AdminOverviewPage() {
       )}
 
       {/* Recent & upcoming appointments */}
-      <div className="mt-4 card overflow-hidden">
+      <div className="mt-6 card overflow-hidden">
         <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
             Upcoming appointments

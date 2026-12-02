@@ -2,12 +2,14 @@
 
 import { useEffect, useCallback, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, CheckCircle2, Loader2, MapPin, XCircle } from "lucide-react";
+import { Bell, BellOff, CheckCircle2, Loader2, MapPin, Phone, XCircle } from "lucide-react";
 import {
   acceptSos,
   completeSos,
   declineSos,
   markSosArrived,
+  requestMaskedCall,
+  saveSosEmr,
   setDoctorOnDuty,
   updateDoctorLocation,
   verifySosOtp,
@@ -72,6 +74,18 @@ export function EmergencyPanel({
     initialActiveCase?.otpVerifiedAt?.toISOString() ?? null
   );
   const [otp, setOtp] = useState<string | null>(null);
+  // Emergency EMR (migration 0038): the clinical record captured before
+  // completion — same document the native EMR screen writes.
+  const EMR_MEDS = [
+    "Tab. Aspirin 300mg (Chewable STAT)",
+    "Inj. Pantoprazole 40mg IV",
+    "Nebulization (Salbutamol 2.5mg)",
+    "IV Normal Saline 500ml",
+  ];
+  const [emrVitals, setEmrVitals] = useState({ bp: "", pulse: "", spo2: "", temp: "" });
+  const [emrMeds, setEmrMeds] = useState<string[]>([]);
+  const [emrRx, setEmrRx] = useState("");
+  const [emrTransfer, setEmrTransfer] = useState(false);
   const [otpInput, setOtpInput] = useState("");
   const [eta, setEta] = useState<number | null>(initialActiveCase?.etaMinutes ?? null);
   const [fare, setFare] = useState<number | null>(null);
@@ -109,6 +123,27 @@ export function EmergencyPanel({
     });
     offerToastsRef.current.clear();
   }, [dismiss]);
+
+  // Masked call to the patient (remediation S6): Exotel bridges both parties;
+  // the patient's real number is never shown or dialed directly.
+  const [calling, setCalling] = useState(false);
+  const callPatient = useCallback(() => {
+    if (activeCase == null || calling || busy) return;
+    setCalling(true);
+    void (async () => {
+      const res = await requestMaskedCall(activeCase);
+      setCalling(false);
+      if (res.error) {
+        notify({ title: "Call could not be connected", body: res.error, tone: "critical" });
+      } else {
+        notify({
+          title: "Connecting your call…",
+          body: "Answer the incoming call — you'll be bridged to the patient.",
+          tone: "success",
+        });
+      }
+    })();
+  }, [activeCase, calling, busy, notify]);
 
   // Keep the screen awake while an emergency case is active so the 5s GPS
   // sharing loop isn't killed by the phone sleeping (Android + iOS 16.4+).
@@ -343,6 +378,24 @@ export function EmergencyPanel({
   const complete = (requestId: number) => {
     setBusy(true);
     startTransition(async () => {
+      // The clinical record goes first (migration 0038): if it cannot be
+      // saved, completion aborts — the bill must never outrun the record.
+      const emrRes = await saveSosEmr(requestId, {
+        vitals: {
+          bp: emrVitals.bp || undefined,
+          pulse: emrVitals.pulse || undefined,
+          spo2: emrVitals.spo2 || undefined,
+          temp: emrVitals.temp || undefined,
+        },
+        medications: emrMeds,
+        prescription: emrRx,
+        transferRecommended: emrTransfer,
+      });
+      if (emrRes.error) {
+        setErrorBanner(emrRes.error);
+        setBusy(false);
+        return;
+      }
       const res = await completeSos(requestId);
       if (res.error) setErrorBanner(res.error);
       setActiveCase(null);
@@ -412,6 +465,15 @@ export function EmergencyPanel({
               <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-600" /> LIVE
               </span>
+              {!verified ? (
+                <button
+                  onClick={callPatient}
+                  disabled={calling || busy}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+                >
+                  <Phone className="h-3.5 w-3.5" /> {calling ? "Calling…" : "Call patient"}
+                </button>
+              ) : null}
               {verified ? (
                 <button
                   onClick={() => complete(activeCase)}
@@ -424,6 +486,80 @@ export function EmergencyPanel({
               ) : null}
             </div>
           </div>
+
+          {/* Step 3 — emergency EMR before completion (migration 0038) */}
+          {verified && (
+            <div className="border-t border-emerald-100 space-y-3 p-5">
+              <p className="text-sm font-semibold text-ink">Emergency EMR</p>
+              <p className="text-xs text-slate-500">
+                Vitals, medication administered and the e-Rx are saved with the case before
+                completion — the clinical record travels with the bill.
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <input
+                  value={emrVitals.bp}
+                  onChange={(e) => setEmrVitals((v) => ({ ...v, bp: e.target.value }))}
+                  placeholder="BP (mmHg)"
+                  aria-label="Blood pressure"
+                  className="input"
+                />
+                <input
+                  value={emrVitals.pulse}
+                  onChange={(e) => setEmrVitals((v) => ({ ...v, pulse: e.target.value }))}
+                  placeholder="Pulse (bpm)"
+                  aria-label="Pulse"
+                  inputMode="numeric"
+                  className="input"
+                />
+                <input
+                  value={emrVitals.spo2}
+                  onChange={(e) => setEmrVitals((v) => ({ ...v, spo2: e.target.value }))}
+                  placeholder="SpO2 (%)"
+                  aria-label="SpO2"
+                  inputMode="numeric"
+                  className="input"
+                />
+                <input
+                  value={emrVitals.temp}
+                  onChange={(e) => setEmrVitals((v) => ({ ...v, temp: e.target.value }))}
+                  placeholder="Temp (°F)"
+                  aria-label="Temperature"
+                  className="input"
+                />
+              </div>
+              <div className="space-y-1.5">
+                {EMR_MEDS.map((m) => (
+                  <label key={m} className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={emrMeds.includes(m)}
+                      onChange={(e) =>
+                        setEmrMeds((prev) => (e.target.checked ? [...prev, m] : prev.filter((x) => x !== m)))
+                      }
+                      className="h-3.5 w-3.5 rounded border-slate-300 text-brand-700 focus:ring-brand-600"
+                    />
+                    {m}
+                  </label>
+                ))}
+              </div>
+              <textarea
+                value={emrRx}
+                onChange={(e) => setEmrRx(e.target.value)}
+                placeholder="Quick e-Prescription (e-Rx) — medicine & sig"
+                rows={2}
+                className="input"
+              />
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={emrTransfer}
+                  onChange={(e) => setEmrTransfer(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-brand-700 focus:ring-brand-600"
+                />
+                Recommend hospital / ambulance transfer (triggers priority ER bed &amp; ALS dispatch)
+              </label>
+            </div>
+          )}
 
           {/* Step 1 — mark arrival */}
           {!arrived && (

@@ -197,8 +197,8 @@ export async function GET(
       qrDataUrl,
     };
 
-    const element = React.createElement(PrescriptionPdf, { data: pdfData } as any);
-    const buffer = await renderToBuffer(element as any);
+    const element = React.createElement(PrescriptionPdf, { data: pdfData } as any); // eslint-disable-line @typescript-eslint/no-explicit-any
+    const buffer = await renderToBuffer(element as any); // eslint-disable-line @typescript-eslint/no-explicit-any
 
     const patientName = (patient?.name || fallbackPatientName)?.replace(/[^\w\s-]/g, "").trim() || "patient";
     return new Response(Buffer.from(buffer), {

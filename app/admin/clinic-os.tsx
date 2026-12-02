@@ -109,7 +109,7 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
       </div>
 
       {/* ── RATES STRIP — the derived KPIs the market benchmarks on ───── */}
-      <div className="mt-4 grid grid-cols-3 gap-4">
+      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[
           { label: "Collection rate", value: rates.collectionRatePct == null ? "—" : `${rates.collectionRatePct}%`, hint: `${rates.windowDays}d received vs billed` },
           { label: "No-show rate", value: rates.noShowPct == null ? "—" : `${rates.noShowPct}%`, hint: `${rates.windowDays}d cancelled vs decided` },
@@ -124,7 +124,7 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
       </div>
 
       {/* ── MID BENTO ROW: Occupancy | Next Appointment | Clinical Queue (§5.4) */}
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr] [&>*]:min-w-0">
+      <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-[1fr_1fr_2fr] [&>*]:min-w-0">
         {/* Widget A — Weekly OPD Occupancy (tiered rounded bars with value labels) */}
         <div className="card flex flex-col p-6">
           <div className="flex items-center justify-between gap-3">
@@ -252,7 +252,7 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
       </div>
 
       {/* ── BOTTOM BENTO ROW: Recent Appointments + Ledger Trend (§5.5) ─ */}
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr] [&>*]:min-w-0">
+      <div className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr] [&>*]:min-w-0">
         {/* Recent appointments */}
         <div className="min-w-0">
           {recent.length === 0 ? (

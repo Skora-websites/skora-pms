@@ -18,6 +18,13 @@ export type BillPdfData = {
   status: string;
   notes: string | null;
   printDate: string;
+  /** GST invoice fields (migration 0033) — GST block renders only when rate > 0. */
+  gstRate?: string | null;
+  taxAmount?: string | null;
+  cgstAmount?: string | null;
+  sgstAmount?: string | null;
+  sellerGstin?: string | null;
+  placeOfSupply?: string | null;
   /** Optional QR data-URL (server-generated). Omitted when upstream is down. */
   qrDataUrl?: string | null;
 };
@@ -220,6 +227,38 @@ export function BillPdf({ data }: { data: BillPdfData }) {
           <Text style={styles.summaryLabel}>Total Amount:</Text>
           <Text style={styles.summaryValue}>₹{Number(data.totalAmount).toFixed(2)}</Text>
         </View>
+        {Number(data.gstRate ?? 0) > 0 ? (
+          <>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>
+                Taxable Value (GST {Number(data.gstRate).toFixed(2)}% incl.):
+              </Text>
+              <Text style={styles.summaryValue}>
+                ₹{(Number(data.totalAmount) - Number(data.taxAmount ?? 0)).toFixed(2)}
+              </Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>CGST:</Text>
+              <Text style={styles.summaryValue}>₹{Number(data.cgstAmount ?? 0).toFixed(2)}</Text>
+            </View>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>SGST:</Text>
+              <Text style={styles.summaryValue}>₹{Number(data.sgstAmount ?? 0).toFixed(2)}</Text>
+            </View>
+            {data.sellerGstin ? (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>GSTIN:</Text>
+                <Text style={styles.summaryValue}>{data.sellerGstin}</Text>
+              </View>
+            ) : null}
+            {data.placeOfSupply ? (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>Place of Supply:</Text>
+                <Text style={styles.summaryValue}>{data.placeOfSupply}</Text>
+              </View>
+            ) : null}
+          </>
+        ) : null}
         <View style={styles.summaryRow}>
           <Text style={styles.summaryLabel}>Received Amount:</Text>
           <Text style={styles.summaryValue}>₹{Number(data.receivedAmount).toFixed(2)}</Text>

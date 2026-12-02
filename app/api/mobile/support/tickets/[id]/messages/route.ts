@@ -52,9 +52,9 @@ export async function POST(
     return apiError("You do not have access to this support ticket.", 403);
   }
 
-  let body: any;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    body = (await req.json()) as Record<string, unknown>;
   } catch {
     return apiError("Invalid JSON body.", 400);
   }

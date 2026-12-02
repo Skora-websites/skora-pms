@@ -253,8 +253,10 @@ async function main() {
   const doctorRolePerms = [
     "dashboard", "dashboard-view",
     "appointments",
-    "appointments-list", "appointments-create", "appointments-edit",
-    "appointments-delete", "appointments-cancel", "appointments-complete",
+    // Invariant A (spec audit 2026-12): doctors never create, edit
+    // (reschedule), delete or cancel appointments — read-only queue plus
+    // completion. Mirrors the revokes in drizzle/0019 + drizzle/0030.
+    "appointments-list", "appointments-complete",
     "schedule",
     "schedule-list", "schedule-create", "schedule-edit", "schedule-delete",
     "follow-up", "follow-up-list", "follow-up-status-update",

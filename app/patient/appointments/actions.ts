@@ -110,13 +110,17 @@ export async function createPatientAppointment(
   let caseType = String(formData.get("case_type") ?? "clinical_visit").trim();
   if (caseType === "online_consultation") caseType = "online_visit";
   const reason = String(formData.get("reason") ?? "").trim() || null;
+  const intakeNotes = String(formData.get("intake_notes") ?? "").trim() || null;
 
   if (!doctorId || !Number.isInteger(doctorId) || doctorId <= 0) {
     return { error: "Please choose a doctor." };
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Invalid date." };
-  if (!/^(0?[1-9]|1[0-2]):[0-5]\d\s*(AM|PM)$/i.test(timeRaw)) {
-    return { error: "Invalid time. Must be in 12-hour AM/PM format (e.g. 10:00 AM)." };
+  const rawTime = String(timeRaw).trim();
+  const is12h = /^(0?[1-9]|1[0-2]):[0-5]\d\s*(AM|PM)$/i.test(rawTime);
+  const is24h = /^([01]?\d|2[0-3]):[0-5]\d$/.test(rawTime);
+  if (!is12h && !is24h) {
+    return { error: "Please pick a valid time (e.g. 10:00 AM or 14:30)." };
   }
   if (!["clinical_visit", "home_visit", "online_visit", "on_call_visit"].includes(caseType)) {
     return { error: "Invalid visit type." };
@@ -194,7 +198,10 @@ export async function createPatientAppointment(
         date: date as never,
         time,
         caseType: caseType as never,
+        // Invariant A: patient self-booking path records its actor.
+        bookedByRole: "PATIENT" as const,
         reason,
+        intakeNotes,
         status: "confirmed" as never,
         consentType: "skipped",
         createdAt: now,
@@ -328,8 +335,11 @@ export async function reschedulePatientAppointment(
   if (user.role !== "patient") return { error: "Only patients can reschedule appointments." };
   if (!appointmentId || !Number.isInteger(appointmentId)) return { error: "Invalid appointment ID." };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: "Invalid date." };
-  if (!/^(0?[1-9]|1[0-2]):[0-5]\d\s*(AM|PM)$/i.test(timeRaw)) {
-    return { error: "Invalid time. Must be in 12-hour AM/PM format (e.g. 10:00 AM)." };
+  const rawTime = String(timeRaw).trim();
+  const is12h = /^(0?[1-9]|1[0-2]):[0-5]\d\s*(AM|PM)$/i.test(rawTime);
+  const is24h = /^([01]?\d|2[0-3]):[0-5]\d$/.test(rawTime);
+  if (!is12h && !is24h) {
+    return { error: "Please pick a valid time (e.g. 10:00 AM or 14:30)." };
   }
 
   const [appt] = await db

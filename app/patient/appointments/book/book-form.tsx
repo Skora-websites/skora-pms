@@ -2,7 +2,7 @@
 
 import { useActionState, useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { CalendarPlus, Clock, Loader2, MapPin, IndianRupee, BadgeCheck, Stethoscope, Home } from "lucide-react";
+import { CalendarPlus, Clock, Loader2, MapPin, IndianRupee, BadgeCheck, Stethoscope } from "lucide-react";
 import { createPatientAppointment } from "../actions";
 import { cn } from "@/lib/utils";
 import { initials } from "@/lib/utils";
@@ -184,31 +184,34 @@ export function BookAppointmentForm({ doctors }: { doctors: Doctor[] }) {
               <label className="label">Visit type</label>
               <input type="hidden" name="case_type" value={visitType} />
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setVisitType("clinical_visit")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
-                    visitType === "clinical_visit"
-                      ? "border-brand-600 bg-brand-50 text-brand-800"
-                      : "border-slate-200 text-slate-500 hover:border-slate-300"
-                  }`}
-                >
-                  <Stethoscope className="h-4 w-4" /> Clinical visit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVisitType("home_visit")}
-                  className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
-                    visitType === "home_visit"
-                      ? "border-brand-600 bg-brand-50 text-brand-800"
-                      : "border-slate-200 text-slate-500 hover:border-slate-300"
-                  }`}
-                >
-                  <Home className="h-4 w-4" /> Home visit
-                </button>
+                {([
+                  ["clinical_visit", "Clinic visit"],
+                  ["home_visit", "Home visit"],
+                  ["online_visit", "Online visit"],
+                  ["on_call_visit", "On-call visit"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setVisitType(value)}
+                    className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
+                      visitType === value
+                        ? "border-brand-600 bg-brand-50 text-brand-700"
+                        : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
               <p className="mt-1 text-xs text-slate-400">
-                {visitType === "home_visit" ? "The doctor will visit you at your registered address." : "You will visit the doctor's clinic."}
+                {visitType === "home_visit"
+                  ? "The doctor will visit you at your registered address."
+                  : visitType === "online_visit"
+                    ? "You'll receive a video consultation link after confirmation."
+                    : visitType === "on_call_visit"
+                      ? "The doctor will call you at your registered number."
+                      : "You will visit the doctor's clinic."}
               </p>
             </div>
 
@@ -299,6 +302,17 @@ export function BookAppointmentForm({ doctors }: { doctors: Doctor[] }) {
                 rows={2}
                 className="input resize-none"
                 placeholder="Briefly describe your concern…"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="intake_notes" className="label">Additional notes for the doctor (optional)</label>
+              <textarea
+                id="intake_notes"
+                name="intake_notes"
+                rows={2}
+                className="input resize-none"
+                placeholder="Symptoms, allergies, current medications, or anything the doctor should know…"
               />
             </div>
 

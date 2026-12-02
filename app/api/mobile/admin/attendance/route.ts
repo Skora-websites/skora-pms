@@ -162,9 +162,9 @@ export async function POST(req: NextRequest) {
 
   const doctorId = actor.scope.doctorIds[0] ?? actor.user.id;
 
-  let body: any;
+  let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {
-    body = await req.json();
+    body = (await req.json()) as Record<string, unknown>;
   } catch {
     return apiError("Invalid JSON payload.", 400);
   }

@@ -37,6 +37,8 @@ export const users = mysqlTable(
     qualification: varchar("qualification", { length: 255 }),
     specialization: varchar("specialization", { length: 255 }),
     registrationNumber: varchar("registration_number", { length: 255 }),
+    /** ABDM Healthcare Professional Registry id (migration 0037, ADR 002 Phase 0) — e.g. "name@hpr.abdm". */
+    hprId: varchar("hpr_id", { length: 255 }),
     registrationId: varchar("registration_id", { length: 255 }),
     role: mysqlEnum("role", [
       "admin",
@@ -435,6 +437,14 @@ export const appointments = mysqlTable(
     consentValue: varchar("consent_value", { length: 255 }),
     consentFile: varchar("consent_file", { length: 255 }),
     mobileNumber: varchar("mobile_number", { length: 255 }),
+    /**
+     * Invariant A (spec audit 2026-12, migration 0030): who booked this
+     * appointment. 'DOCTOR' is deliberately absent — doctors never create
+     * appointments, and the DB CHECK is the last wall behind the permission
+     * revoke (0019) and the action-level hard-reject.
+     * NULL = legacy row written before the column existed.
+     */
+    bookedByRole: mysqlEnum("booked_by_role", ["RECEPTIONIST", "PATIENT", "OWNER"]),
     status: mysqlEnum("status", [
       "pending",
       "pending_consent",
@@ -529,6 +539,8 @@ export const doctorClinics = mysqlTable(
     doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
     clinicName: varchar("clinic_name", { length: 255 }).notNull(),
     addressType: mysqlEnum("address_type", ["manual", "map"]).default("manual"),
+    /** ABDM Health Facility Registry id (migration 0037, ADR 002 Phase 0) — e.g. "IN0512345678". */
+    hfrId: varchar("hfr_id", { length: 64 }),
     address: text("address").notNull(),
     latitude: decimal("latitude", { precision: 10, scale: 7 }),
     longitude: decimal("longitude", { precision: 10, scale: 7 }),
@@ -802,6 +814,19 @@ export const billings = mysqlTable(
     /** Discount & tax for invoice totals. */
     discountAmount: decimal("discount_amount", { precision: 12, scale: 2 }).default("0"),
     taxAmount: decimal("tax_amount", { precision: 12, scale: 2 }).default("0"),
+    /**
+     * GST invoice fields (migration 0033, remediation S7). Tax-INCLUSIVE:
+     * total_amount is what the patient pays; when gst_rate > 0 the tax is
+     * backed out of it and split CGST/SGST equally (intra-state). Healthcare
+     * consultation is GST-exempt → default rate 0. seller_gstin is
+     * snapshotted from businesses.gstin at write time.
+     */
+    gstRate: decimal("gst_rate", { precision: 5, scale: 2 }).default("0").notNull(),
+    cgstAmount: decimal("cgst_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+    sgstAmount: decimal("sgst_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+    igstAmount: decimal("igst_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+    sellerGstin: varchar("seller_gstin", { length: 15 }),
+    placeOfSupply: varchar("place_of_supply", { length: 50 }),
     /** Refund tracking. */
     refundedAmount: decimal("refunded_amount", { precision: 12, scale: 2 }).default("0"),
     billDate: date("bill_date", { mode: "string" }).notNull(),
@@ -840,6 +865,57 @@ export const billings = mysqlTable(
       columns: [t.testBookingId],
       foreignColumns: [testBookings.id],
     }).onDelete("set null"),
+  ]
+);
+
+/**
+ * Owner/doctor commission split ledger (migration 0032, spec Flow 5).
+ *
+ * ONE row per paid bill (UNIQUE billing_id), written idempotently by
+ * `recordLedgerSplit` at every point a bill reaches `paid`. The commission
+ * percent is snapshotted from `businesses.commission_percent`; doctor_payout
+ * is the residual so the money columns always sum exactly. `status` starts
+ * PENDING — it is the split computed at rest, not the cash movement;
+ * Razorpay Route settlement lands later on `razorpay_transfer_id`.
+ */
+export const ledgerTransactions = mysqlTable(
+  "ledger_transactions",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    billingId: bigint("billing_id", { mode: "number" }).notNull(),
+    caseType: mysqlEnum("case_type", ["OPD", "SOS"]).notNull(),
+    businessId: bigint("business_id", { mode: "number" }),
+    clinicId: bigint("clinic_id", { mode: "number" }),
+    doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
+    grossAmount: decimal("gross_amount", { precision: 12, scale: 2 }).notNull(),
+    taxAmount: decimal("tax_amount", { precision: 12, scale: 2 }).default("0").notNull(),
+    netAmount: decimal("net_amount", { precision: 12, scale: 2 }).notNull(),
+    commissionPercent: decimal("commission_percent", { precision: 5, scale: 2 }).default("0").notNull(),
+    ownerCommission: decimal("owner_commission", { precision: 12, scale: 2 }).default("0").notNull(),
+    doctorPayout: decimal("doctor_payout", { precision: 12, scale: 2 }).default("0").notNull(),
+    status: mysqlEnum("status", ["PENDING", "SETTLED", "REVERSED"]).default("PENDING").notNull(),
+    razorpayTransferId: varchar("razorpay_transfer_id", { length: 64 }),
+    createdAt: timestamp("created_at"),
+    updatedAt: timestamp("updated_at"),
+    settledAt: timestamp("settled_at"),
+  },
+  (t) => [
+    uniqueIndex("ledger_transactions_billing_unique").on(t.billingId),
+    index("ledger_transactions_business_status_index").on(t.businessId, t.status),
+    index("ledger_transactions_doctor_index").on(t.doctorId),
+    index("ledger_transactions_case_type_index").on(t.caseType),
+    foreignKey({
+      columns: [t.billingId],
+      foreignColumns: [billings.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      columns: [t.businessId],
+      foreignColumns: [businesses.id],
+    }).onDelete("set null"),
+    foreignKey({
+      columns: [t.doctorId],
+      foreignColumns: [users.id],
+    }).onDelete("cascade"),
   ]
 );
 
@@ -1719,6 +1795,22 @@ export const sosRequests = mysqlTable(
     escalationRound: int("escalation_round").default(0).notNull(),
     /** When the current round's offer set started — the offer-TTL clock. */
     lastEscalatedAt: timestamp("last_escalated_at"),
+    /**
+     * Invariant B (spec audit 2026-12, migration 0030): the platform the SOS
+     * was triggered from. Only 'ios' | 'android' are legal (DB CHECK) — the
+     * emergency feature is mobile-app-only. NULL = legacy row written before
+     * the column existed; new writes always set it from the verified client
+     * platform (X-Client-Platform header, Capacitor bridge).
+     */
+    sourcePlatform: mysqlEnum("source_platform", ["ios", "android"]),
+    /**
+     * Device attestation (spec audit 2026-12, migration 0031): the
+     * `X-Device-ID` header the native shells send. The join key for
+     * single-active-device binding and emergency forensics. NULL = legacy
+     * row or a trigger from a shell that does not yet send the header;
+     * strict mode (SOS_REQUIRE_NATIVE_PLATFORM=1) rejects those.
+     */
+    sourceDeviceId: varchar("source_device_id", { length: 128 }),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
     updatedAt: timestamp("updated_at"),
   },
@@ -1756,6 +1848,35 @@ export const sosOffers = mysqlTable(
 );
 
 /** Post-accept emergency case record. */
+/**
+ * Owner-editable SOS pricing (migration 0034, spec Flow 5). One row per
+ * business; a business with no row bills at the env defaults in
+ * `lib/config.ts` SOS_FARE. The completion billing path resolves the
+ * accepting doctor's clinic → business → this row. Surge is a manual
+ * owner-controlled multiplier (1.00 = off).
+ */
+export const sosSettings = mysqlTable(
+  "sos_settings",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    businessId: bigint("business_id", { mode: "number" }).notNull(),
+    baseFare: decimal("base_fare", { precision: 10, scale: 2 }).default("100.00").notNull(),
+    perKm: decimal("per_km", { precision: 10, scale: 2 }).default("25.00").notNull(),
+    minFare: decimal("min_fare", { precision: 10, scale: 2 }).default("100.00").notNull(),
+    surgeMultiplier: decimal("surge_multiplier", { precision: 4, scale: 2 }).default("1.00").notNull(),
+    surgeActive: boolean("surge_active").default(false).notNull(),
+    createdAt: timestamp("created_at"),
+    updatedAt: timestamp("updated_at"),
+  },
+  (t) => [
+    uniqueIndex("sos_settings_business_unique").on(t.businessId),
+    foreignKey({
+      columns: [t.businessId],
+      foreignColumns: [businesses.id],
+    }).onDelete("cascade"),
+  ]
+);
+
 export const sosCases = mysqlTable(
   "sos_cases",
   {
@@ -1787,6 +1908,23 @@ export const sosCases = mysqlTable(
     /** Patient's post-visit rating (1-5) and optional note. */
     rating: tinyint("rating"),
     ratingNote: varchar("rating_note", { length: 500 }),
+    /**
+     * Masked voice bridge (migration 0035, remediation S6): the last Exotel
+     * call sid bridging patient↔doctor, when it was placed, and how many.
+     * The count doubles as the per-case rate cap. Raw numbers are never
+     * stored here — they live only in the users table and Exotel's own logs.
+     */
+    maskedCallSid: varchar("masked_call_sid", { length: 64 }),
+    maskedCallAt: timestamp("masked_call_at"),
+    maskedCallCount: int("masked_call_count").default(0).notNull(),
+    /**
+     * Emergency EMR document (migration 0038, Flow 4.4/6.3): vitals,
+     * administered medications, quick e-Rx and the hospital-transfer flag,
+     * written by the accepting doctor. Single-writer JSON — upserted per
+     * case, also the replay target of the mobile offline queue.
+     */
+    emrData: json("emr_data"),
+    emrRecordedAt: timestamp("emr_recorded_at"),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
     updatedAt: timestamp("updated_at"),
   },
@@ -1824,6 +1962,15 @@ export const businesses = mysqlTable(
     address: text("address"),
     logo: varchar("logo", { length: 255 }),
     isActive: boolean("is_active").default(true),
+    /**
+     * Owner's share of the net on every paid bill, % (migration 0032).
+     * Snapshotted onto each ledger_transactions row at split time so rate
+     * changes never rewrite history. Solo practices (owner == doctor) split
+     * with themselves — bookkeeping, not a cash movement.
+     */
+    commissionPercent: decimal("commission_percent", { precision: 5, scale: 2 }).default("20.00").notNull(),
+    /** Seller GSTIN for GST invoices (migration 0033) — snapshotted onto bills. */
+    gstin: varchar("gstin", { length: 15 }),
     createdAt: timestamp("created_at"),
     updatedAt: timestamp("updated_at"),
   },

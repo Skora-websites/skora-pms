@@ -341,7 +341,7 @@ export async function saveConsultation(
     const medCount = Number(formData.get("med_count") ?? "0");
     if (medCount > 0) {
       await tx.delete(consultationMedications).where(eq(consultationMedications.consultationId, consultationId));
-      const newMeds: any[] = [];
+      const newMeds: typeof consultationMedications.$inferInsert[] = [];
       for (let i = 0; i < medCount; i++) {
         const medicineName = String(formData.get(`medicineName_${i}`) ?? "").trim();
         const dose = String(formData.get(`dose_${i}`) ?? "").trim();

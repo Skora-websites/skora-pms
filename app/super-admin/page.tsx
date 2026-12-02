@@ -91,7 +91,7 @@ export default async function SuperAdminDashboardPage() {
       </div>
 
       {/* Growth charts */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <div className="card p-6">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Doctor registrations · 6 months</h2>
           <div className="mt-4">
@@ -142,7 +142,7 @@ export default async function SuperAdminDashboardPage() {
       </div>
 
       {/* Top clinics + recent tickets */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Top clinics by revenue</h2>

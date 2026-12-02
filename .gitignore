@@ -112,3 +112,12 @@ test_users.ts
 
 testsprite_tests/tmp/
 testsprite_tests/tmp/config.json
+
+# MedSwift native app (mobile/) — its own toolchain artifacts
+mobile/node_modules/
+mobile/.expo/
+mobile/.expo-export/
+mobile/*.log
+
+# scratch lint output
+lint-out*.txt

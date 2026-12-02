@@ -44,6 +44,8 @@ export default async function AdminEditAppointmentPage({
           height: appointment.height,
           remarks: appointment.remarks,
           mobileNumber: appointment.mobileNumber,
+          reason: appointment.reason,
+          intakeNotes: appointment.intakeNotes,
         }}
         patients={patients}
       />

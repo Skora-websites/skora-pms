@@ -225,6 +225,26 @@ export const SOS_ETA_SPEED_KMH = num(process.env.SOS_ETA_SPEED_KMH, 30);
  */
 export const SOS_LOCATION_PING_INTERVAL_S = num(process.env.SOS_LOCATION_PING_INTERVAL_S, 4);
 
+/**
+ * Invariant B hard-enforcement switch (spec audit 2026-12).
+ *
+ * SOS triggers record the client platform from the `X-Client-Platform`
+ * header (`ios` | `android`), which the native shells send. When this flag
+ * is "1", a trigger WITHOUT a valid platform header is rejected — the
+ * mobile-only boundary stops being a UI gate and becomes an API rule.
+ * Strict mode also requires `X-Device-ID` (device attestation, remediation
+ * S2): the platform string alone is trivially spoofable.
+ *
+ * Default 0 (off): the deployed Capacitor shell does not yet send the
+ * headers, so strict mode would break the live app. Flip it on once both
+ * native shells send `X-Client-Platform` AND `X-Device-ID` on every SOS
+ * request.
+ */
+export const SOS_REQUIRE_NATIVE_PLATFORM = process.env.SOS_REQUIRE_NATIVE_PLATFORM === "1";
+/** The only client platforms the SOS API accepts. */
+export const SOS_CLIENT_PLATFORMS = ["ios", "android"] as const;
+export type SosClientPlatform = (typeof SOS_CLIENT_PLATFORMS)[number];
+
 // ── SOS emergency dispatch fare ─────────────────────────────────────────
 // Base + per-km, floored at a minimum. Per-minute is priced but not charged
 // yet: trip duration is not tracked, so completion bills distance + base only.

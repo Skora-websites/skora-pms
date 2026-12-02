@@ -46,7 +46,7 @@ function write(
     const tail = context && Object.keys(context).length > 0
       ? " " + Object.entries(context).map(([k, v]) => `${k}=${serialize(v)}`).join(" ")
       : "";
-    // eslint-disable-next-line no-console
+     
     console[level === "error" ? "error" : level === "warn" ? "warn" : "log"](
       `[${component}] ${message}${tail}`
     );
@@ -67,12 +67,12 @@ function write(
 
   try {
     const line = JSON.stringify(record);
-    // eslint-disable-next-line no-console
+     
     console[level === "error" ? "error" : level === "warn" ? "warn" : "log"](line);
   } catch {
     // A context holding a circular reference or a BigInt must never take the
     // process down while it is already handling a failure.
-    // eslint-disable-next-line no-console
+     
     console.error(`[${component}] ${message}`);
   }
 }

@@ -23,7 +23,7 @@ import {
 } from "@/lib/queries/doctor";
 import { getPracticeDoctorIds } from "@/lib/queries/clinic";
 import { getDashboardStats } from "@/lib/queries/analytics";
-import { StatusBadge, EmptyState } from "@/components/ui/dashboard-ui";
+import { StatCard, StatusBadge, EmptyState } from "@/components/ui/dashboard-ui";
 import { timeGreeting, formatDate, firstName } from "@/lib/utils";
 
 /**
@@ -49,23 +49,31 @@ export default async function DoctorDashboardPage() {
   const kpis = [
     {
       icon: CalendarDays,
+      tone: "brand" as const,
       label: isReceptionist ? "Appointments today" : "My appointments today",
       value: stats.todayCount,
+      hint: isReceptionist ? "Across the practice" : "Your OPD schedule",
     },
     {
       icon: CheckCircle2,
+      tone: "accent" as const,
       label: "Completed this week",
       value: stats.completedWeek,
+      hint: "Last 7 days",
     },
     {
       icon: ClipboardList,
+      tone: "amber" as const,
       label: "Follow-ups due",
       value: stats.followUpsDue,
+      hint: "Pending patient callbacks",
     },
     {
       icon: Users,
+      tone: "rose" as const,
       label: isReceptionist ? "Practice patients" : "My patients",
       value: stats.totalPatients,
+      hint: "Registered in records",
     },
   ];
 
@@ -159,24 +167,14 @@ export default async function DoctorDashboardPage() {
       </div>
 
       {/* KPI metric strip */}
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map((k) => (
-          <div key={k.label} className="card p-4">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-slate-500">{k.label}</p>
-              <span className="flex h-7 w-7 items-center justify-center rounded-full bg-accent-100 text-brand-700">
-                <k.icon className="h-3.5 w-3.5" />
-              </span>
-            </div>
-            <p className="mt-1 font-display text-[26px] font-bold leading-8 tracking-[-0.02em] tabular-nums text-ink">
-              {k.value}
-            </p>
-          </div>
+          <StatCard key={k.label} icon={k.icon} tone={k.tone} label={k.label} value={k.value} hint={k.hint} />
         ))}
       </div>
 
       {/* Mid Bento: Clinical Queue + Quick Tools Hub */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_360px] [&>*]:min-w-0">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px] [&>*]:min-w-0">
         {/* Today's Clinical Queue */}
         <div className="card flex flex-col p-6">
           <div className="flex items-center justify-between gap-3">
@@ -270,7 +268,7 @@ export default async function DoctorDashboardPage() {
       </div>
 
       {/* Recent appointments table */}
-      <div className="mt-5">
+      <div className="mt-6">
         {recent.length === 0 ? (
           <EmptyState
             icon={CalendarDays}

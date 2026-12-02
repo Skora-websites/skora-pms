@@ -45,7 +45,7 @@ export async function GET() {
         diastolic: r.diastolicBp ?? undefined,
         pulse: r.heartRate ?? undefined,
         bloodSugar: r.bloodGlucose ? Number(r.bloodGlucose) : undefined,
-        sugarType: (r.glucoseContext as any) || undefined,
+        sugarType: (r.glucoseContext as any) ?? undefined, // eslint-disable-line @typescript-eslint/no-explicit-any
         spo2: r.spo2 ?? undefined,
         weight: r.weight ? Number(r.weight) : undefined,
         temperature: r.temperature ? Number(r.temperature) : undefined,

@@ -57,7 +57,7 @@ export async function GET() {
     };
 
     return apiOk(data);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to load doctor signature:", err);
     return apiError("Could not retrieve signature credentials", 500);
   }
@@ -74,7 +74,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { signatureDataUrl, registrationNumber, qualification, specialization } = body;
 
-    const updates: Record<string, any> = {};
+    const updates: Record<string, string> = {};
 
     if (typeof signatureDataUrl === "string" && signatureDataUrl.trim().length > 0) {
       updates.signaturePath = signatureDataUrl.trim();
@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       message: "Digital signature and credentials saved successfully.",
       isSignatureConfigured: true,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to update doctor signature:", err);
     return apiError("Could not save digital signature credentials", 500);
   }

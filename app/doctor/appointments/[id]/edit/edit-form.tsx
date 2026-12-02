@@ -17,50 +17,63 @@ export function EditAppointmentForm({
   appointment: {
     id: number;
     patientId: number | null;
-    patientString: string | null;
+    patientString?: string | null;
     date: string;
     time: string;
     caseType: string;
+    reason: string | null;
+    remarks: string | null;
+    intakeNotes: string | null;
+    mobileNumber: string | null;
     bloodGroup: string | null;
     bp: string | null;
-    weight: string | null;
-    height: string | null;
-    reason?: string | null;
-    remarks: string | null;
-    intakeNotes?: string | null;
-    mobileNumber: string | null;
+    weight: string | number | null;
+    height: string | number | null;
   };
   patients: Patient[];
 }) {
   const [state, formAction, pending] = useActionState(updateAppointment, initialState);
-  const today = new Date().toLocaleDateString("en-CA");
 
   return (
-    <div className="card p-7">
-      <form action={formAction} className="space-y-5">
+    <div className="mx-auto max-w-2xl">
+      <form action={formAction} className="card space-y-5 p-6 md:p-8">
         <input type="hidden" name="appointment_id" value={appointment.id} />
 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label htmlFor="patient_id" className="label">Patient</label>
-            <select id="patient_id" name="patient_id" className="input" defaultValue={appointment.patientId ?? ""}>
-              <option value="" disabled>Select patient...</option>
+            <select
+              id="patient_id"
+              name="patient_id"
+              className="input"
+              defaultValue={String(appointment.patientId ?? "")}
+            >
+              <option value="">Walk-in / unnamed</option>
               {patients.map((p) => (
                 <option key={p.id} value={p.id}>
-                  {p.name} {p.phone ? `· ${p.phone}` : ""}
+                  {p.name}{p.phone ? ` (${p.phone})` : ""}
                 </option>
               ))}
             </select>
           </div>
           <div>
-            <label htmlFor="patient_string" className="label">Or walk-in name</label>
+            <label htmlFor="patient_string" className="label">Walk-in name (if not in list)</label>
             <input
               id="patient_string"
               name="patient_string"
               defaultValue={appointment.patientString ?? ""}
-              placeholder="Walk-in patient name"
+              placeholder="Name for walk-in patient"
               className="input"
             />
+          </div>
+          <div>
+            <label htmlFor="case_type" className="label">Visit type</label>
+            <select id="case_type" name="case_type" className="input" defaultValue={appointment.caseType}>
+              <option value="clinical_visit">Clinic visit</option>
+              <option value="home_visit">Home visit</option>
+              <option value="online_visit">Online visit</option>
+              <option value="on_call_visit">On-call visit</option>
+            </select>
           </div>
         </div>
 
@@ -72,7 +85,6 @@ export function EditAppointmentForm({
               name="date"
               type="date"
               required
-              min={today}
               defaultValue={appointment.date}
               className="input"
             />
@@ -84,7 +96,9 @@ export function EditAppointmentForm({
               name="time"
               type="time"
               required
-              defaultValue={appointment.time}
+              defaultValue={appointment.time.includes("AM") || appointment.time.includes("PM")
+                ? to24h(appointment.time)
+                : appointment.time}
               className="input"
             />
           </div>
@@ -92,13 +106,15 @@ export function EditAppointmentForm({
 
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="case_type" className="label">Visit type</label>
-            <select id="case_type" name="case_type" className="input" defaultValue={appointment.caseType}>
-              <option value="clinical_visit">Clinical visit</option>
-              <option value="home_visit">Home visit</option>
-              <option value="online_visit">Online visit</option>
-              <option value="on_call_visit">On-call visit</option>
-            </select>
+            <label htmlFor="mobile_number" className="label">Mobile number</label>
+            <input
+              id="mobile_number"
+              name="mobile_number"
+              type="tel"
+              defaultValue={appointment.mobileNumber ?? ""}
+              className="input"
+              placeholder="Optional"
+            />
           </div>
           <div>
             <label htmlFor="blood_group" className="label">Blood group</label>
@@ -113,49 +129,17 @@ export function EditAppointmentForm({
 
         <div className="grid grid-cols-3 gap-4">
           <div>
-            <label htmlFor="bp" className="label">BP (e.g., 120/80)</label>
-            <input id="bp" name="bp" defaultValue={appointment.bp ?? ""} placeholder="e.g., 120/80" className="input" />
+            <label htmlFor="bp" className="label">BP</label>
+            <input id="bp" name="bp" defaultValue={appointment.bp ?? ""} className="input" placeholder="120/80" />
           </div>
           <div>
             <label htmlFor="weight" className="label">Weight (kg)</label>
-            <input
-              id="weight"
-              name="weight"
-              type="number"
-              step="0.1"
-              min="0"
-              max="500"
-              defaultValue={appointment.weight ?? ""}
-              placeholder="e.g., 70"
-              className="input"
-            />
+            <input id="weight" name="weight" type="number" step="0.1" min="0" defaultValue={appointment.weight ?? ""} className="input" />
           </div>
           <div>
             <label htmlFor="height" className="label">Height (cm)</label>
-            <input
-              id="height"
-              name="height"
-              type="number"
-              step="0.1"
-              min="0"
-              max="300"
-              defaultValue={appointment.height ?? ""}
-              placeholder="e.g., 170"
-              className="input"
-            />
+            <input id="height" name="height" type="number" step="0.1" min="0" defaultValue={appointment.height ?? ""} className="input" />
           </div>
-        </div>
-
-        <div>
-          <label htmlFor="mobile_number" className="label">Mobile number (for WhatsApp notifications)</label>
-          <input
-            id="mobile_number"
-            name="mobile_number"
-            type="tel"
-            defaultValue={appointment.mobileNumber ?? ""}
-            placeholder="e.g., 9876543210"
-            className="input"
-          />
         </div>
 
         <div>
@@ -165,8 +149,8 @@ export function EditAppointmentForm({
             name="reason"
             rows={2}
             defaultValue={appointment.reason ?? ""}
-            placeholder="Chief complaint / reason for visit..."
-            className="input"
+            className="input resize-none"
+            placeholder="Briefly describe the concern..."
           />
         </div>
 
@@ -177,20 +161,20 @@ export function EditAppointmentForm({
             name="intake_notes"
             rows={2}
             defaultValue={appointment.intakeNotes ?? ""}
-            placeholder="Allergies, prior meds, pre-check vitals..."
-            className="input"
+            className="input resize-none"
+            placeholder="Symptoms, allergies, medications, etc."
           />
         </div>
 
         <div>
-          <label htmlFor="remarks" className="label">Remarks for receptionist</label>
+          <label htmlFor="remarks" className="label">Remarks</label>
           <textarea
             id="remarks"
             name="remarks"
-            rows={3}
+            rows={2}
             defaultValue={appointment.remarks ?? ""}
-            placeholder="Remarks for receptionist..."
-            className="input"
+            className="input resize-none"
+            placeholder="Internal notes..."
           />
         </div>
 
@@ -211,4 +195,17 @@ export function EditAppointmentForm({
       </form>
     </div>
   );
+}
+
+function to24h(t: string): string {
+  if (!t) return "";
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(t)) return t.slice(0, 5);
+  const m = t.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m) return t;
+  let h = Number(m[1]);
+  const min = m[2];
+  const period = m[3].toUpperCase();
+  if (period === "AM" && h === 12) h = 0;
+  if (period === "PM" && h !== 12) h += 12;
+  return `${String(h).padStart(2, "0")}:${min}`;
 }

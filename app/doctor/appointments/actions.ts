@@ -332,6 +332,12 @@ export async function createAppointment(
         date: date as never,
         time,
         caseType: caseType as never,
+        // Invariant A: record who booked. Doctors never reach this insert
+        // (hard-reject above), so the mapping only ever yields staff tiers.
+        bookedByRole:
+          scope.callerRole === "admin" || scope.callerRole === "super_admin"
+            ? ("OWNER" as const)
+            : ("RECEPTIONIST" as const),
         bloodGroup,
         bp,
         weight: weight !== null ? String(weight) : null,
@@ -442,6 +448,13 @@ export async function updateAppointment(
 ): Promise<AppointmentActionResult> {
   const scope = await requireWriteScope("appointments-edit");
   if (!scope) return { error: "You don't have permission to edit appointments." };
+  // Invariant A (spec audit 2026-12): doctors must never RESCHEDULE an
+  // appointment — editing date/time/doctor IS rescheduling. Mirrors the
+  // create-time hard-reject above; the grant revoke in migration 0030 is
+  // the outer wall, this is defense-in-depth for direct/custom grants.
+  if (scope.callerRole === "doctor") {
+    return { error: "Doctors cannot reschedule appointments. Ask reception to make changes." };
+  }
   const now = new Date();
 
   const appointmentIdRaw = String(formData.get("appointment_id") ?? "").trim();
@@ -643,6 +656,12 @@ async function ensureAppointmentAccessible(
 export async function cancelAppointment(appointmentId: number): Promise<AppointmentActionResult> {
   const scope = await requireWriteScope("appointments-cancel");
   if (!scope) return { error: "You don't have permission to cancel appointments." };
+  // Invariant A (spec audit 2026-12): doctors must never CANCEL an
+  // appointment — same boundary as create/reschedule. Reception, managers
+  // and owners own the scheduling lifecycle end to end.
+  if (scope.callerRole === "doctor") {
+    return { error: "Doctors cannot cancel appointments. Ask reception to cancel it." };
+  }
   const now = new Date();
 
   if (!Number.isInteger(appointmentId) || appointmentId <= 0) {

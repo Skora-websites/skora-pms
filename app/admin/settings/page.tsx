@@ -3,8 +3,10 @@ import { Building2 } from "lucide-react";
 import { requireAdminTier } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { listBusinessProfiles, scopeOrSentinel } from "@/lib/queries/admin";
+import { getSosSettingsForBusinesses } from "@/lib/dispatch/settings";
+import type { SosPricing as SosPricingFormValue } from "./settings-form";
 import { PageHeader } from "@/components/ui/dashboard-ui";
-import { BusinessSettingsForm, type BusinessProfile } from "./settings-form";
+import { BusinessSettingsForm, SosPricingForm, type BusinessProfile } from "./settings-form";
 import PlanCard from "@/components/packages/plan-card";
 
 export const metadata: Metadata = { title: "Business Settings · Business" };
@@ -33,6 +35,10 @@ export default async function AdminSettingsPage() {
     byBusiness.set(row.id, entry);
   }
 
+  // Owner-editable SOS pricing (migration 0034) — env defaults shown for
+  // businesses that have never saved a row.
+  const sosPricing = await getSosSettingsForBusinesses([...byBusiness.keys()]);
+
   return (
     <div>
       <PageHeader
@@ -50,6 +56,7 @@ export default async function AdminSettingsPage() {
             phone: profile.phone,
             address: profile.address,
             isActive: profile.isActive !== false,
+            gstin: (profile as { gstin?: string | null }).gstin ?? null,
           };
           return (
             <div key={profile.id} className="card p-6">
@@ -79,6 +86,28 @@ export default async function AdminSettingsPage() {
               </div>
 
               <BusinessSettingsForm business={editable} />
+
+              <div className="mt-6 border-t border-slate-100 pt-5">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  SOS emergency pricing
+                </h3>
+                <p className="mt-1 text-xs text-slate-500">
+                  What a completed emergency dispatch bills: base + per-km, floored at the minimum,
+                  times the surge multiplier while surge is active.
+                </p>
+                <SosPricingForm pricing={(() => {
+                  const s = sosPricing.get(profile.id);
+                  return {
+                    businessId: profile.id,
+                    baseFare: (s?.baseFare ?? 100).toFixed(2),
+                    perKm: (s?.perKm ?? 25).toFixed(2),
+                    minFare: (s?.minFare ?? 100).toFixed(2),
+                    surgeMultiplier: (s?.surgeMultiplier ?? 1).toFixed(2),
+                    surgeActive: s?.surgeActive ?? false,
+                    isDefault: s?.isDefault ?? true,
+                  } satisfies SosPricingFormValue;
+                })()} />
+              </div>
 
               <div className="mt-6 border-t border-slate-100 pt-5">
                 <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">

@@ -77,16 +77,25 @@ export async function GET(
     // Extract test names
     let testNames: string[] = [];
     if (Array.isArray(booking.tests)) {
-      testNames = booking.tests.map((t: any) =>
-        typeof t === "string" ? t : t?.name || "Diagnostic Test"
-      );
+      testNames = booking.tests.map((t: unknown) => {
+        if (typeof t === "string") return t;
+        if (t && typeof t === "object" && "name" in t) {
+          const name = (t as { name?: unknown }).name;
+          if (typeof name === "string" && name) return name;
+        }
+        return "Diagnostic Test";
+      });
     } else if (typeof booking.tests === "string") {
       try {
         const parsed = JSON.parse(booking.tests);
         if (Array.isArray(parsed)) {
-          testNames = parsed.map((t: any) =>
-            typeof t === "string" ? t : t?.name || "Diagnostic Test"
-          );
+          testNames = parsed.map((t: unknown) => {
+            if (typeof t === "string") return t;
+            if (t && typeof t === "object" && "name" in t && typeof (t as { name?: unknown }).name === "string") {
+              return (t as { name: string }).name;
+            }
+            return "Diagnostic Test";
+          });
         } else {
           testNames = [booking.tests];
         }
@@ -320,7 +329,7 @@ export async function GET(
     };
 
     return apiOk(responseData);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to load test biomarkers:", err);
     return apiError("Could not retrieve biomarker report", 500);
   }

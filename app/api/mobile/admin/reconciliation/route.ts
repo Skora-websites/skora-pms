@@ -124,7 +124,7 @@ export async function GET() {
     };
 
     return apiOk(data);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to load daily reconciliation:", err);
     return apiError("Could not calculate daily cashier reconciliation", 500);
   }
@@ -190,7 +190,7 @@ export async function POST(request: Request) {
       message: "Daily cashier drawer register certified and closed.",
       settlement: record,
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Failed to close daily cash register:", err);
     return apiError("Could not process cash drawer reconciliation", 500);
   }

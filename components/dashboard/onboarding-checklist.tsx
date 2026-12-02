@@ -31,11 +31,10 @@ export function OnboardingChecklist({
   steps: OnboardingStep[];
   businessName: string;
 }) {
-  const [dismissed, setDismissed] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    setDismissed(window.localStorage.getItem(DISMISS_KEY) === "1");
-  }, []);
+  const [dismissed, setDismissed] = useState<boolean | null>(() => {
+    if (typeof window === "undefined") return null;
+    return window.localStorage.getItem(DISMISS_KEY) === "1";
+  });
 
   // Avoid a flash: render nothing until localStorage has been read.
   if (dismissed === null || dismissed) return null;

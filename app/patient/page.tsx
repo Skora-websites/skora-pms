@@ -117,7 +117,7 @@ export default async function PatientDashboardPage() {
       </div>
 
       {/* Main Schedule & Health Records Section */}
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
         {/* Upcoming appointments */}
         <div>
           <div className="mb-3 flex items-center justify-between">

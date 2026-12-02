@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
 import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
@@ -18,10 +19,12 @@ import {
 import { getCurrentUser } from "@/lib/auth/user";
 import { authRateLimit } from "@/lib/security/rate-limit";
 import { auditLog } from "@/lib/security/audit-log";
+import { createMaskedCall, maskPhone } from "@/lib/integrations/exotel";
 import { notifyUser } from "@/lib/notifications";
-import { SOS_FARE, SOS_LOCATION_PING_INTERVAL_S } from "@/lib/config";
+import { SOS_LOCATION_PING_INTERVAL_S, SOS_REQUIRE_NATIVE_PLATFORM, type SosClientPlatform } from "@/lib/config";
 import { generateBillNumber } from "@/lib/utils";
 import { findNearbyOnDutyDoctors, haversineKm, maskPatient, resolveDoctorId, SOS_TTL_MIN } from "./geo";
+import { computeSosFare, getSosSettingsForClinic } from "./settings";
 import { estimateEtaMinutes } from "./eta";
 import { broadcastToMany, broadcastToPatient, announceSosToDoctors } from "./hub";
 import { expireStalePendingRequest } from "./expiry";
@@ -88,6 +91,34 @@ async function requireDoctor() {
 }
 
 /**
+ * Invariant B (spec audit 2026-12): read the triggering client's platform
+ * from the `X-Client-Platform` header the native shells send. Works in both
+ * server-action and route-handler contexts. Returns null for browsers that
+ * send nothing (or a value outside ios|android) — the row records NULL and
+ * strict mode (SOS_REQUIRE_NATIVE_PLATFORM) rejects the trigger entirely.
+ */
+async function sosClientPlatform(): Promise<SosClientPlatform | null> {
+  const raw = (await headers()).get("x-client-platform")?.trim().toLowerCase();
+  if (raw === "ios" || raw === "android") return raw;
+  return null;
+}
+
+/**
+ * Device attestation (remediation S2): the `X-Device-ID` header the native
+ * shells send alongside `X-Client-Platform`. Sanitized to a bounded,
+ * header-safe string — the column is VARCHAR(128) and this value lands in
+ * audit metadata, so it never exceeds either. Returns null for browsers
+ * (which send nothing) and for absurd values.
+ */
+async function sosDeviceId(): Promise<string | null> {
+  const raw = (await headers()).get("x-device-id")?.trim();
+  if (!raw) return null;
+  // Keep it opaque and bounded: printable, no control chars, ≤128 chars.
+  const safe = raw.replace(/[^\x20-\x7e]/g, "").slice(0, 128);
+  return safe.length > 0 ? safe : null;
+}
+
+/**
  * Patient triggers an SOS → inserts pending request → finds nearby on-duty
  * doctors → creates offers → broadcasts live (SSE) + in-app notification.
  * (In-app notification ONLY — WhatsApp intentionally not used per product.)
@@ -97,6 +128,20 @@ export async function triggerSos(
   formData: FormData
 ): Promise<SosActionResult> {
   const user = await requirePatient();
+  // Invariant B: the emergency feature is mobile-app-only. The web UI gates
+  // this behind the Capacitor bridge (components/emergency/app-only-notice),
+  // but a server action is directly POSTable, so the API layer enforces it
+  // too — strictly when SOS_REQUIRE_NATIVE_PLATFORM=1, and always by
+  // recording the platform on the row (DB CHECK allows only ios|android).
+  // Strict mode ALSO requires the X-Device-ID attestation header
+  // (remediation S1/S2): a platform string alone is trivially spoofable;
+  // the device id is what single-active-device binding and audit trail join
+  // on. Both must be present before a strict-mode trigger is accepted.
+  const sourcePlatform = await sosClientPlatform();
+  const sourceDeviceId = await sosDeviceId();
+  if (SOS_REQUIRE_NATIVE_PLATFORM && (!sourcePlatform || !sourceDeviceId)) {
+    return { error: "Emergency SOS is only available in the SkoraCare mobile app." };
+  }
   const parsed = sosSchema.safeParse({
     latitude: formData.get("latitude"),
     longitude: formData.get("longitude"),
@@ -139,6 +184,8 @@ export async function triggerSos(
       latitude: String(lat),
       longitude: String(lng),
       radiusKm: parsed.data.radiusKm,
+      sourcePlatform,
+      sourceDeviceId,
       complaint: parsed.data.complaint || null,
       patientNotes: parsed.data.notes || null,
     })
@@ -184,7 +231,12 @@ export async function triggerSos(
   void auditLog({
     userId: user.id,
     action: "sos_triggered",
-    metadata: { requestId, nearbyDoctors: nearby.length },
+    metadata: {
+      requestId,
+      nearbyDoctors: nearby.length,
+      sourcePlatform,
+      sourceDeviceId,
+    },
   });
 
   revalidatePath("/patient/emergency");
@@ -338,7 +390,9 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
   void auditLog({
     userId: doctorId,
     action: "sos_accepted",
-    metadata: { requestId, patientId: req.patientId, patientPhone: patient?.phone ?? null },
+    // Masked (remediation S6): audit logs are broadly readable — a raw phone
+    // number here would defeat the masked-calling privacy model.
+    metadata: { requestId, patientId: req.patientId, patientPhone: maskPhone(patient?.phone) },
   });
 
   revalidatePath("/doctor/emergency");
@@ -491,6 +545,168 @@ const ratingSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
+/** Per-case cap on masked calls — anti-harassment / cost guard. */
+const MAX_MASKED_CALLS_PER_CASE = 5;
+
+export type MaskedCallActionResult =
+  | { error: string; code?: "MASKED_CALL_UNAVAILABLE" }
+  | { error: null; connected: true };
+
+/**
+ * Bridge a masked voice call between the patient and the accepted doctor
+ * (remediation S6, spec Flow 4.2).
+ *
+ * WHO may call this: the patient who owns the case, or the doctor who
+ * accepted it. Nobody else — not another offered doctor, not staff.
+ *
+ * PRIVACY: neither party's real number is returned, logged, or stored on
+ * the case; only the Exotel call sid is. Both parties see the Exotel
+ * virtual number (EXOTEL_CALLER_ID).
+ */
+export type SosEmrInput = {
+  vitals: { bp?: string; pulse?: string; spo2?: string; temp?: string };
+  medications?: string[];
+  prescription?: string;
+  transferRecommended?: boolean;
+};
+
+/**
+ * Persist the emergency EMR (migration 0038, Flows 4.4 + 6.3).
+ *
+ * Found during the offline-queue work: the clinical payload the doctor
+ * records on the EMR screen was never stored — completion only flipped the
+ * status and billed. This action is the clinical record's home: upsert per
+ * case, guarded to the accepting doctor, replayable by the mobile offline
+ * queue (last write wins — one writer per case).
+ */
+export async function saveSosEmr(
+  requestId: number,
+  emr: SosEmrInput
+): Promise<SosActionResult> {
+  const doctor = await requireDoctor();
+  const doctorId = resolveDoctorId(doctor);
+  if (!Number.isInteger(requestId) || requestId <= 0) return { error: "Invalid request." };
+
+  const [caseRow] = await db
+    .select({ id: sosCases.id, status: sosCases.status })
+    .from(sosCases)
+    .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, doctorId)))
+    .limit(1);
+  if (!caseRow) return { error: "Emergency case not found." };
+  if (caseRow.status === "cancelled") return { error: "This case was cancelled." };
+
+  await db
+    .update(sosCases)
+    .set({
+      emrData: {
+        vitals: emr.vitals ?? {},
+        medications: Array.isArray(emr.medications) ? emr.medications : [],
+        prescription: typeof emr.prescription === "string" ? emr.prescription.slice(0, 5000) : "",
+        transferRecommended: emr.transferRecommended === true,
+      },
+      emrRecordedAt: new Date(),
+      updatedAt: new Date(),
+    })
+    .where(eq(sosCases.id, caseRow.id));
+
+  void auditLog({
+    userId: doctorId,
+    action: "consultation_saved",
+    metadata: { requestId, kind: "sos_emr", transferRecommended: emr.transferRecommended === true },
+  });
+
+  return { error: null };
+}
+
+export async function requestMaskedCall(requestId: number): Promise<MaskedCallActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Please sign in first." };
+
+  const [req] = await db
+    .select({ patientId: sosRequests.patientId, acceptedBy: sosRequests.acceptedBy, status: sosRequests.status })
+    .from(sosRequests)
+    .where(eq(sosRequests.id, requestId))
+    .limit(1);
+  // IDOR-safe: a foreign request looks exactly like a miss.
+  if (!req) return { error: "Emergency request not found." };
+
+  const isPatient = user.id === req.patientId;
+  const isAcceptedDoctor = req.acceptedBy !== null && resolveDoctorId(user) === req.acceptedBy && user.role === "doctor";
+  if (!isPatient && !isAcceptedDoctor) {
+    return { error: "Emergency request not found." };
+  }
+  if (!req.acceptedBy) return { error: "No doctor has accepted this request yet." };
+  if (req.status === "cancelled" || req.status === "expired") {
+    return { error: "This emergency request is closed." };
+  }
+
+  const [caseRow] = await db
+    .select({
+      id: sosCases.id,
+      maskedCallCount: sosCases.maskedCallCount,
+      status: sosCases.status,
+    })
+    .from(sosCases)
+    .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, req.acceptedBy)))
+    .limit(1);
+  if (!caseRow || caseRow.status === "cancelled") return { error: "Emergency case not found." };
+  if (caseRow.maskedCallCount >= MAX_MASKED_CALLS_PER_CASE) {
+    return { error: "Too many calls on this case. Use the in-app chat instead." };
+  }
+
+  // Both real numbers, read only inside this function and never returned.
+  const [numbers] = await db
+    .select({ patientPhone: users.phone })
+    .from(users)
+    .where(eq(users.id, req.patientId))
+    .limit(1);
+  const [doctorNumber] = await db
+    .select({ phone: users.phone })
+    .from(users)
+    .where(eq(users.id, req.acceptedBy))
+    .limit(1);
+  if (!numbers?.patientPhone || !doctorNumber?.phone) {
+    return { error: "A phone number is missing for one side of this call." };
+  }
+
+  // The requester is called first (leg A), then the bridge dials the other
+  // party (leg B) — so the requester sees the incoming call immediately.
+  const requesterPhone = isPatient ? numbers.patientPhone : doctorNumber.phone;
+  const otherPhone = isPatient ? doctorNumber.phone : numbers.patientPhone;
+
+  const result = await createMaskedCall(requesterPhone, otherPhone);
+  if (!result.ok) {
+    if (result.reason === "not-configured") {
+      return { error: "Masked calling is not available right now.", code: "MASKED_CALL_UNAVAILABLE" };
+    }
+    return { error: result.reason === "invalid-number" ? "A phone number on this case is invalid." : "Could not connect the call. Please try again." };
+  }
+
+  await db
+    .update(sosCases)
+    .set({
+      maskedCallSid: result.callSid,
+      maskedCallAt: new Date(),
+      maskedCallCount: caseRow.maskedCallCount + 1,
+      updatedAt: new Date(),
+    })
+    .where(eq(sosCases.id, caseRow.id));
+
+  void auditLog({
+    userId: user.id,
+    action: "sos_masked_call",
+    metadata: {
+      requestId,
+      callSid: result.callSid,
+      callerRole: isPatient ? "patient" : "doctor",
+      callerPhone: maskPhone(requesterPhone),
+      calleePhone: maskPhone(otherPhone),
+    },
+  });
+
+  return { error: null, connected: true };
+}
+
 /** Patient rates a completed SOS case (one rating per case). */
 export async function rateSosCase(
   requestId: number,
@@ -544,6 +760,7 @@ async function billSosCase(requestId: number, patientId: number, doctorId: numbe
         distanceKm: sosCases.distanceKm,
         billingId: sosCases.billingId,
         otpVerifiedAt: sosCases.otpVerifiedAt,
+        clinicId: sosCases.clinicId,
       })
       .from(sosCases)
       .where(eq(sosCases.sosRequestId, requestId))
@@ -551,10 +768,11 @@ async function billSosCase(requestId: number, patientId: number, doctorId: numbe
     if (!caseRow || caseRow.billingId !== null) return;
 
     const distanceKm = Number(caseRow.distanceKm ?? 0);
-    const fare = Math.max(
-      SOS_FARE.minFare,
-      SOS_FARE.baseFare + distanceKm * SOS_FARE.perKm
-    );
+    // Owner-editable pricing (migration 0034): the accepting doctor's
+    // clinic → business → sos_settings row; falls back to the env defaults
+    // when the business has no row. Surge is the owner's manual toggle.
+    const settings = await getSosSettingsForClinic(caseRow.clinicId);
+    const fare = computeSosFare(distanceKm, settings);
 
     let billingTypeId: number;
     const [existing] = await db

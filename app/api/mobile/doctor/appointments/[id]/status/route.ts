@@ -45,6 +45,14 @@ export async function POST(
     return apiError(`Invalid status. Must be one of: ${VALID_STATUSES.join(", ")}`, 400);
   }
 
+  // Invariant A (spec audit 2026-12): doctors must never CANCEL an
+  // appointment — this mobile status route previously let them write
+  // status='cancelled' directly. Completion and visit progression stay
+  // here (clinical workflow); cancellation is a reception/owner act.
+  if (actionStatus === "cancelled") {
+    return apiError("Doctors cannot cancel appointments. Ask reception to cancel it.", 403);
+  }
+
   // Fetch appointment
   const [appt] = await db
     .select({
@@ -81,9 +89,8 @@ export async function POST(
     intakeNoteSuffix = `\n[Home Visit: Doctor arrived at ${timeStr}]`;
   } else if (actionStatus === "completed") {
     dbStatus = "completed";
-  } else if (actionStatus === "cancelled") {
-    dbStatus = "cancelled";
   }
+  // (status 'cancelled' is rejected above — doctors never cancel.)
 
   const updatedNotes = appt.intakeNotes
     ? `${appt.intakeNotes}${intakeNoteSuffix}`

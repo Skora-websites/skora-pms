@@ -69,7 +69,7 @@ export default async function CertificateVerifyPage({
   const { code } = await params;
   const normalized = decodeURIComponent(code).trim().toUpperCase();
 
-  let cert: any = null;
+  let cert: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
 
   try {
     const rows = await db
@@ -284,7 +284,7 @@ export default async function CertificateVerifyPage({
             <h1 className="text-2xl font-bold text-slate-900">Certificate Not Found</h1>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
               We could not find an official medical certificate matching the verification code{" "}
-              <span className="font-mono font-bold text-slate-900">"{normalized}"</span>.
+              <span className="font-mono font-bold text-slate-900">&quot;{normalized}&quot;</span>.
             </p>
             <div className="pt-4">
               <Link

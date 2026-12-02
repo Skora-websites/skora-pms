@@ -24,6 +24,7 @@ import { SosLiveMap } from "@/components/sos/sos-live-map";
 import { useWakeLock } from "@/components/sos/use-wake-lock";
 import { APP_DOWNLOAD_LABEL, APP_DOWNLOAD_URL } from "@/lib/config";
 import { useToast } from "@/components/ui/toast";
+import { requestMaskedCall } from "@/lib/dispatch/actions";
 import { useEmergencyAccess, useEmergencyGate } from "@/components/emergency/app-only-notice";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 
@@ -49,6 +50,8 @@ type StatusPayload = {
   rating: number | null;
   billingId: number | null;
   fare: number | null;
+  /** True when the server has Exotel configured — enables the masked CALL button. */
+  maskedCallAvailable?: boolean;
 };
 
 type HistoryItem = {
@@ -140,6 +143,31 @@ export function SosDispatchButton({
   const [requestId, setRequestId] = useState<number | null>(initialRequestId);
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  // Masked call to the accepted doctor (remediation S6): the server bridges
+  // both parties via Exotel — neither sees the other's real number. The raw
+  // `doctor.phone` is masked server-side, so a `tel:` link to it is useless.
+  const [calling, setCalling] = useState(false);
+  const callDoctor = useCallback(() => {
+    if (requestId == null || calling) return;
+    setCalling(true);
+    void (async () => {
+      const res = await requestMaskedCall(requestId);
+      setCalling(false);
+      if (res.error) {
+        notify({
+          title: "Call could not be connected",
+          body: res.error,
+          tone: "critical",
+        });
+      } else {
+        notify({
+          title: "Connecting your call…",
+          body: "Answer the incoming call — you'll be bridged to your doctor.",
+          tone: "success",
+        });
+      }
+    })();
+  }, [requestId, calling, notify]);
   const [rating, setRating] = useState(0);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [ratingError, setRatingError] = useState<string | null>(null);
@@ -658,12 +686,22 @@ export function SosDispatchButton({
             >
               <MessageSquare className="h-4 w-4" /> MESSAGE
             </button>
-            <a
-              href={status.doctor.phone ? `tel:${status.doctor.phone}` : `tel:${supportPhone}`}
-              className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3.5 text-sm font-bold text-slate-900 transition hover:bg-emerald-50/50"
-            >
-              <Phone className="h-4 w-4 text-[#10B981]" /> CALL
-            </a>
+            {status.maskedCallAvailable ? (
+              <button
+                onClick={callDoctor}
+                disabled={calling}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3.5 text-sm font-bold text-slate-900 transition hover:bg-emerald-50/50 disabled:opacity-60"
+              >
+                <Phone className="h-4 w-4 text-[#10B981]" /> {calling ? "CALLING…" : "CALL"}
+              </button>
+            ) : (
+              <a
+                href={`tel:${supportPhone}`}
+                className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3.5 text-sm font-bold text-slate-900 transition hover:bg-emerald-50/50"
+              >
+                <Phone className="h-4 w-4 text-[#10B981]" /> CALL
+              </a>
+            )}
           </div>
         </div>
 
@@ -790,12 +828,22 @@ export function SosDispatchButton({
                 >
                   <MessageSquare className="h-4 w-4" /> MESSAGE
                 </button>
-                <a
-                  href={status.doctor.phone ? `tel:${status.doctor.phone}` : `tel:${supportPhone}`}
-                  className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3 text-xs font-bold text-slate-900"
-                >
-                  <Phone className="h-4 w-4 text-[#10B981]" /> CALL
-                </a>
+                {status.maskedCallAvailable ? (
+                  <button
+                    onClick={callDoctor}
+                    disabled={calling}
+                    className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3 text-xs font-bold text-slate-900 disabled:opacity-60"
+                  >
+                    <Phone className="h-4 w-4 text-[#10B981]" /> {calling ? "CALLING…" : "CALL"}
+                  </button>
+                ) : (
+                  <a
+                    href={`tel:${supportPhone}`}
+                    className="flex items-center justify-center gap-2 rounded-2xl border-2 border-[#1FD186] bg-white py-3 text-xs font-bold text-slate-900"
+                  >
+                    <Phone className="h-4 w-4 text-[#10B981]" /> CALL
+                  </a>
+                )}
               </div>
 
               {/* Cancel Request Option */}

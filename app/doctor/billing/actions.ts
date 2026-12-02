@@ -12,6 +12,8 @@ import {
   type ActionScope,
 } from "@/lib/auth/action-scope";
 import { audit } from "@/lib/security/audit-log";
+import { recordLedgerSplit } from "@/lib/billing/ledger";
+import { computeGst, resolveSellerGstin } from "@/lib/billing/gst";
 import { billSchema } from "@/lib/validation";
 import { generateBillNumber, todayStr } from "@/lib/utils";
 
@@ -45,6 +47,11 @@ export async function createBill(
   const consultationId = formData.has("consultation_id")
     ? Number(formData.get("consultation_id"))
     : null;
+  // GST (migration 0033): optional rate + place of supply. Default 0 = the
+  // GST-exempt healthcare default; a rate is only set for itemized/pharmacy
+  // lines that carry GST. Tax-INCLUSIVE — see lib/billing/gst.ts.
+  const gstRate = Math.min(Math.max(Number(formData.get("gst_rate") ?? 0) || 0, 0), 28);
+  const placeOfSupply = String(formData.get("place_of_supply") ?? "").trim().slice(0, 50) || null;
 
   const parsed = billSchema.safeParse({
     patientId: String(formData.get("patient_id") ?? "0"),
@@ -91,6 +98,30 @@ export async function createBill(
   // recognized once the doctor marks it collected (see collectCreditPayment).
   const isCredit = paymentMethod === "credit";
 
+  // GST breakdown + seller GSTIN snapshot (migration 0033). Clinic follows
+  // the same resolution the ledger uses: the appointment's clinic, else the
+  // doctor's first active practice clinic.
+  const gst = computeGst(Number(amount), gstRate);
+  let sellerClinicId: number | null = null;
+  if (appointmentId != null) {
+    const [apptClinic] = await db
+      .select({ clinicId: appointments.clinicId })
+      .from(appointments)
+      .where(eq(appointments.id, appointmentId))
+      .limit(1);
+    sellerClinicId = apptClinic?.clinicId ?? null;
+  }
+  if (sellerClinicId === null) {
+    const { doctorClinics } = await import("@/lib/db/schema");
+    const [dc] = await db
+      .select({ id: doctorClinics.id })
+      .from(doctorClinics)
+      .where(and(eq(doctorClinics.doctorId, doctorId), eq(doctorClinics.isActive, true)))
+      .limit(1);
+    sellerClinicId = dc?.id ?? null;
+  }
+  const sellerGstin = await resolveSellerGstin(sellerClinicId);
+
   // Bill + auto income transaction in ONE transaction — no orphan income
   // if either write fails.
   const { billNumber, billingId } = await db.transaction(async (tx) => {
@@ -107,6 +138,13 @@ export async function createBill(
       pendingAmount: isCredit ? amount : "0",
       paymentMethod: paymentMethod as never,
       status: isCredit ? "pending" : "paid",
+      gstRate: gstRate.toFixed(2),
+      taxAmount: gst.taxAmount.toFixed(2),
+      cgstAmount: gst.cgst.toFixed(2),
+      sgstAmount: gst.sgst.toFixed(2),
+      igstAmount: gst.igst.toFixed(2),
+      sellerGstin,
+      placeOfSupply,
       notes,
       billDate: todayStr(now),
       createdAt: now,
@@ -175,6 +213,9 @@ export async function createBill(
   void audit.billCreated(scope.callerId, { billingId, billNumber, patientId, billingTypeId, amount, paymentMethod: isCredit ? "credit" : paymentMethod });
   if (!isCredit) void audit.transactionCreated(scope.callerId, { billingId, amount });
 
+  // Owner/doctor split at rest (spec Flow 5). Idempotent + never throws.
+  if (!isCredit) await recordLedgerSplit(billingId);
+
   revalidatePath("/doctor/billing");
   revalidatePath("/doctor/income-expense");
   revalidatePath("/admin/billing");
@@ -235,6 +276,9 @@ export async function collectCreditPayment(billId: number): Promise<ActionResult
   void audit.billCreated(scope.callerId, { billingId: billId, action: "credit_collected", amount, billNumber: bill.billNumber });
   void audit.transactionCreated(scope.callerId, { billingId: billId, amount });
 
+  // Owner/doctor split at rest — the credit bill just became paid.
+  await recordLedgerSplit(billId);
+
   revalidatePath("/doctor/billing");
   revalidatePath("/doctor/income-expense");
   revalidatePath("/admin/billing");
@@ -280,6 +324,13 @@ export async function updateBill(
   const pendingAmount = Math.max(0, totalNum - receivedNum);
   const status = pendingAmount <= 0 ? "paid" : receivedNum > 0 ? "partial" : "pending";
 
+  // GST recompute on edit (migration 0033): same tax-inclusive model as
+  // creation. The seller GSTIN already on the bill is kept unless a new one
+  // resolves — the edit path does not move the bill between clinics.
+  const editGstRate = Math.min(Math.max(Number(formData.get("gst_rate") ?? 0) || 0, 0), 28);
+  const editPlaceOfSupply = String(formData.get("place_of_supply") ?? "").trim().slice(0, 50) || null;
+  const editGst = computeGst(totalNum, editGstRate);
+
   // Ownership-scoped update — capture the previous values for the audit trail
   // so payment history is never silently overwritten (the bill's linked
   // income transaction is rewritten below; the snapshot preserves what was
@@ -313,6 +364,12 @@ export async function updateBill(
         pendingAmount: String(pendingAmount),
         paymentMethod: paymentMethod as never,
         status: status as never,
+        gstRate: editGstRate.toFixed(2),
+        taxAmount: editGst.taxAmount.toFixed(2),
+        cgstAmount: editGst.cgst.toFixed(2),
+        sgstAmount: editGst.sgst.toFixed(2),
+        igstAmount: editGst.igst.toFixed(2),
+        placeOfSupply: editPlaceOfSupply,
         notes,
         updatedAt: now,
       })
@@ -350,6 +407,10 @@ export async function updateBill(
       });
     }
   });
+
+  // Owner/doctor split at rest — the edit may have just flipped the bill to
+  // `paid` (full settlement). Skips itself when the bill is not paid.
+  if (status === "paid") await recordLedgerSplit(billId);
 
   void audit.billCreated(scope.callerId, {
     billId,

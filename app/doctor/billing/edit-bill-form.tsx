@@ -13,6 +13,8 @@ type Bill = {
   receivedAmount: string | null;
   paymentMethod: string | null;
   notes: string | null;
+  gstRate?: string | null;
+  placeOfSupply?: string | null;
 };
 
 const initialState = { error: null as string | null };
@@ -130,6 +132,34 @@ export function EditBillForm({
               placeholder="e.g. Partial payment"
               defaultValue={bill.notes ?? ""}
             />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="gst_rate" className="label">GST rate % (optional)</label>
+              <input
+                id="gst_rate"
+                name="gst_rate"
+                type="number"
+                min="0"
+                max="28"
+                step="0.01"
+                className="input"
+                defaultValue={bill.gstRate ?? "0"}
+              />
+              <p className="mt-1 text-xs text-slate-400">
+                0 = GST-exempt (healthcare). Tax is split out of the total.
+              </p>
+            </div>
+            <div>
+              <label htmlFor="place_of_supply" className="label">Place of supply (optional)</label>
+              <input
+                id="place_of_supply"
+                name="place_of_supply"
+                className="input"
+                defaultValue={bill.placeOfSupply ?? ""}
+              />
+            </div>
           </div>
 
           {state.error && (

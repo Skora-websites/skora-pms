@@ -4,8 +4,9 @@ import "server-only";
  * Audit-log helpers for sensitive operations.
  *
  * Logs are written to the `audit_logs` table (created by migration).
- * If the table does not exist yet the insert is silently skipped so
- * that the app continues to work during deployments.
+ * A failed insert is never silent: it is logged loudly AND parked in
+ * `storage/audit-fallback.jsonl` (fail-durable, remediation S4) so a DB
+ * outage cannot silently eat the audit trail.
  *
  * In production, consider also streaming to a separate log sink
  * (e.g. CloudWatch, Papertrail) for tamper-evident storage.
@@ -15,6 +16,8 @@ import "server-only";
  *   await auditLog({ userId: 1, action: "login", metadata: { ip: "..." } });
  */
 
+import { appendFile, mkdir } from "node:fs/promises";
+import path from "node:path";
 import { db, schema } from "@/lib/db";
 import { getClientIp } from "@/lib/security/ip";
 
@@ -64,6 +67,7 @@ export type AuditAction =
   | "sos_declined"
   | "sos_completed"
   | "sos_cancelled"
+  | "sos_masked_call"
   | "duty_mode_changed"
   | "follow_up_status_changed"
   | "follow_up_reminder_created"
@@ -109,10 +113,33 @@ export async function auditLog(entry: AuditLogEntry): Promise<void> {
       createdAt: new Date(),
     });
   } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
     console.error(
       `[audit] FAILED to write ${entry.action} for user ${entry.userId ?? "unknown"}:`,
-      err instanceof Error ? err.message : err
+      reason
     );
+    // Fail-durable (S4): park the entry on disk so the trail survives the
+    // DB outage that ate it. Never throws — a fallback failure must not
+    // turn into an unhandled rejection on a `void audit.x(...)` caller.
+    try {
+      const file = path.resolve(process.cwd(), "storage", "audit-fallback.jsonl");
+      await mkdir(path.dirname(file), { recursive: true });
+      const row = {
+        failedAt: new Date().toISOString(),
+        reason,
+        userId: entry.userId ?? null,
+        action: entry.action,
+        ipAddress,
+        metadata: entry.metadata ?? null,
+      };
+      await appendFile(file, `${JSON.stringify(row)}\n`, "utf8");
+    } catch (fallbackErr) {
+      console.error(
+        "[audit] fallback file write ALSO failed — audit entry lost for",
+        entry.action,
+        fallbackErr instanceof Error ? fallbackErr.message : fallbackErr
+      );
+    }
   }
 }
 
