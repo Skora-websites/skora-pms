@@ -5,10 +5,12 @@
  * and specialty chips.
  */
 import { useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen, Card, SectionHeader, SosPulseRing, ListRow, Chip } from "../../src/components";
 import { colors as C, spacing as S, type as T, radius as R, fontFamily as F } from "../../src/theme";
+import { medswift } from "../../src/api";
 
 const QUICK_ACTIONS = [
   { icon: "calendar" as const, title: "Book Clinic Appointment", sub: "Same-day OPD slots", route: "/(patient)/book" },
@@ -26,6 +28,34 @@ const SPECIALTIES = [
 
 export default function PatientHome() {
   const router = useRouter();
+  const [name, setName] = useState<string | null>(null);
+  const [nextVisit, setNextVisit] = useState<{
+    doctorName: string | null;
+    date: string;
+    time: string;
+    status: string;
+  } | null>(null);
+
+  // Live dashboard payload — the same helpers the web patient dashboard reads.
+  const load = useCallback(async () => {
+    const res = await medswift.patientHome();
+    if (!res.ok) return;
+    setName(res.data.greetingName);
+    const first = res.data.upcomingAppointments?.[0];
+    if (first) {
+      setNextVisit({
+        doctorName: first.doctorName,
+        date: first.date,
+        time: first.time,
+        status: first.status,
+      });
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   return (
     <Screen>
       <ScrollView contentContainerStyle={{ padding: S.page, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
@@ -33,8 +63,12 @@ export default function PatientHome() {
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text style={[T.bodySm, { color: C.onSurfaceVariant }]}>Good morning,</Text>
-            <Text style={[T.headlineMd, { color: C.onSurface, fontFamily: F.display }]}>Aarav Mehta</Text>
-            <Text style={[T.labelSm, { color: C.outline, marginTop: 2 }]}>UHID: MS-84920</Text>
+            <Text style={[T.headlineMd, { color: C.onSurface, fontFamily: F.display }]}>{name ?? "…"}</Text>
+            {nextVisit ? (
+              <Text style={[T.labelSm, { color: C.outline, marginTop: 2 }]}>
+                Next: {nextVisit.doctorName ?? "Doctor"} • {nextVisit.date} {nextVisit.time}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.headerIcons}>
             <Ionicons name="notifications-outline" size={22} color={C.onSurfaceVariant} />
@@ -61,20 +95,31 @@ export default function PatientHome() {
           </View>
         </Card>
 
-        {/* Live clinic token queue */}
+        {/* Live clinic token queue — the patient's real next visit */}
         <View style={{ marginTop: S.xl }}>
           <SectionHeader title="LIVE CLINIC QUEUE" />
-          <Card style={{ flexDirection: "row", alignItems: "center", gap: S.md }}>
-            <View style={{ width: 56, height: 56, borderRadius: R.default, backgroundColor: C.primaryContainer, alignItems: "center", justifyContent: "center" }}>
-              <Text style={[T.labelSm, { color: C.onPrimaryContainer }]}>TOKEN</Text>
-              <Text style={[T.monoLg, { color: C.onPrimaryContainer, fontFamily: F.mono }]}>#14</Text>
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[T.titleMd, { color: C.onSurface, fontFamily: F.bodySemibold }]}>Dr. Ananya Sharma • Token #14</Text>
-              <Text style={[T.bodySm, { color: C.onSurfaceVariant, marginTop: 2 }]}>Current: #11 • Est. 15 mins</Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={C.outline} />
-          </Card>
+          {nextVisit ? (
+            <Card style={{ flexDirection: "row", alignItems: "center", gap: S.md }}>
+              <View style={{ width: 56, height: 56, borderRadius: R.default, backgroundColor: C.primaryContainer, alignItems: "center", justifyContent: "center" }}>
+                <Ionicons name="calendar" size={24} color={C.onPrimaryContainer} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[T.titleMd, { color: C.onSurface, fontFamily: F.bodySemibold }]}>
+                  {nextVisit.doctorName ?? "Doctor"} • {nextVisit.time}
+                </Text>
+                <Text style={[T.bodySm, { color: C.onSurfaceVariant, marginTop: 2 }]}>
+                  {nextVisit.date} • {nextVisit.status}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={C.outline} />
+            </Card>
+          ) : (
+            <Card style={{ paddingVertical: S.lg }}>
+              <Text style={[T.bodyMd, { color: C.onSurfaceVariant, textAlign: "center" }]}>
+                No upcoming visit — book an appointment below.
+              </Text>
+            </Card>
+          )}
         </View>
 
         {/* Quick actions */}

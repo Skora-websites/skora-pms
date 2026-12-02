@@ -15,26 +15,41 @@ import { colors as C, spacing as S, type as T, radius as R, fontFamily as F } fr
 import { medswift, type DoctorFeed } from "../../src/api";
 import { startSosLocationSharing, stopSosLocationSharing, setOnDuty as setOnDutyPersisted } from "../../src/location-task";
 
-const QUEUE = [
-  { token: "#11", name: "Rohan Verma", meta: "52M • UHID: MS-71042", state: "Checked-In" },
-  { token: "#12", name: "Meera Krishnan", meta: "29F • UHID: MS-63819", state: "Waiting" },
-  { token: "#14", name: "Aarav Mehta", meta: "34M • UHID: MS-84920", state: "Waiting" },
-];
+type QueueRow = { id: number; time: string; patient: string; status: string };
 
 export default function DoctorHome() {
   const [onDuty, setOnDuty] = useState(false);
   const [feed, setFeed] = useState<DoctorFeed | null>(null);
+  const [doctorName, setDoctorName] = useState<string | null>(null);
+  const [queue, setQueue] = useState<QueueRow[]>([]);
 
   const poll = useCallback(async () => {
     const res = await medswift.doctorFeed();
     if (res.ok) setFeed(res.data);
   }, []);
 
+  // The read-only OPD queue — the doctor's real schedule for today, from the
+  // same helper the web dashboard reads. Doctors never edit it (Invariant A).
+  const loadQueue = useCallback(async () => {
+    const res = await medswift.doctorHome();
+    if (!res.ok) return;
+    setDoctorName(res.data.greetingName);
+    setQueue(
+      (res.data.todaysAppointments ?? []).map((a) => ({
+        id: a.id,
+        time: a.time,
+        patient: a.patientName ?? a.patientString ?? "Patient",
+        status: a.status,
+      }))
+    );
+  }, []);
+
   useEffect(() => {
     void poll();
+    void loadQueue();
     const t = setInterval(poll, 5000);
     return () => clearInterval(t);
-  }, [poll]);
+  }, [poll, loadQueue]);
 
   // Duty toggle: start the background GPS task while online (spec Flow 2 —
   // the 4-second ping cadence streams to /api/mobile/doctor/sos/location).
@@ -57,7 +72,7 @@ export default function DoctorHome() {
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={[T.headlineMd, { color: C.onSurface, fontFamily: F.display }]}>Dr. Vikram Nair</Text>
+              <Text style={[T.headlineMd, { color: C.onSurface, fontFamily: F.display }]}>{doctorName ?? "Doctor"}</Text>
               <Ionicons name="checkmark-circle" size={18} color={C.success} />
             </View>
             <Text style={[T.bodySm, { color: C.onSurfaceVariant, marginTop: 2 }]}>MD, General Medicine • NMC Verified</Text>
@@ -127,20 +142,23 @@ export default function DoctorHome() {
             <Text style={[T.labelSm, { color: C.outline }]}>Managed by Reception & Patients — read-only for doctors</Text>
           </Card>
           <View style={{ gap: S.md }}>
-            {QUEUE.map((q) => (
-              <Card key={q.token} style={{ flexDirection: "row", alignItems: "center", gap: S.md, padding: S.md }}>
-                <View style={{ width: 48, height: 48, borderRadius: R.sm, backgroundColor: C.primaryContainer, alignItems: "center", justifyContent: "center" }}>
-                  <Text style={[T.labelSm, { color: C.onPrimaryContainer }]}>TOKEN</Text>
-                  <Text style={[T.monoSm, { color: C.onPrimaryContainer, fontFamily: F.mono }]}>{q.token}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[T.titleMd, { color: C.onSurface, fontFamily: F.bodySemibold }]}>{q.name}</Text>
-                  <Text style={[T.bodySm, { color: C.onSurfaceVariant, marginTop: 2 }]}>{q.meta}</Text>
-                </View>
-                <Badge label={q.state} tone={q.state === "Checked-In" ? "success" : "warn"} />
-                <Ionicons name="ban" size={16} color={C.outline} />
-              </Card>
-            ))}
+            {queue.length ? (
+              queue.map((q) => (
+                <Card key={q.id} style={{ flexDirection: "row", alignItems: "center", gap: S.md, padding: S.md }}>
+                  <View style={{ width: 48, height: 48, borderRadius: R.sm, backgroundColor: C.primaryContainer, alignItems: "center", justifyContent: "center" }}>
+                    <Text style={[T.labelSm, { color: C.onPrimaryContainer }]}>TIME</Text>
+                    <Text style={[T.monoSm, { color: C.onPrimaryContainer, fontFamily: F.mono }]}>{q.time}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[T.titleMd, { color: C.onSurface, fontFamily: F.bodySemibold }]}>{q.patient}</Text>
+                  </View>
+                  <Badge label={q.status} tone={q.status === "checked_in" || q.status === "checked-in" ? "success" : "warn"} />
+                  <Ionicons name="ban" size={16} color={C.outline} />
+                </Card>
+              ))
+            ) : (
+              <Card><Text style={[T.bodyMd, { color: C.onSurfaceVariant, textAlign: "center" }]}>No appointments scheduled for today.</Text></Card>
+            )}
           </View>
         </View>
       </ScrollView>

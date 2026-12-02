@@ -150,4 +150,112 @@ export const medswift = {
   verifyOtp: (requestId: number, otp: string) =>
     api.post(`/api/mobile/doctor/sos/${requestId}/verify-otp`, { otp }),
   completeSos: (requestId: number) => api.post(`/api/mobile/doctor/sos/${requestId}/complete`),
+
+  // ── Real-data reads for the content screens ──────────────────────────
+
+  /** GET /api/mobile/patient/home — dashboard: greeting, stats, upcoming, consultations. */
+  patientHome: () =>
+    api.get<{
+      greetingName: string;
+      stats: Record<string, unknown>;
+      upcomingAppointments: Array<{
+        id: number;
+        date: string;
+        time: string;
+        status: string;
+        doctorName: string | null;
+        clinicName: string | null;
+      }>;
+      consultations: Array<{
+        id: number;
+        consultationDate: string | null;
+        diagnosisNote: string | null;
+        doctorName: string | null;
+        medications: Array<{ id?: number; name?: string } | string>;
+      }>;
+    }>("/api/mobile/patient/home"),
+
+  /** GET /api/mobile/patient/doctors — the booking directory. */
+  patientDoctors: () =>
+    api.get<
+      Array<{
+        id: number;
+        name: string;
+        qualification: string | null;
+        salutation: string | null;
+        city: string | null;
+      }>
+    >("/api/mobile/patient/doctors"),
+
+  /** GET /api/mobile/patient/available-slots?doctor_id&date&clinic_id — real schedule+blocks. */
+  availableSlots: (doctorId: number, date: string, clinicId?: number) =>
+    api.get<unknown[]>(
+      `/api/mobile/patient/available-slots?doctor_id=${doctorId}&date=${date}${clinicId ? `&clinic_id=${clinicId}` : ""}`
+    ),
+
+  /** POST /api/mobile/patient/appointments — book (same action the web uses). */
+  bookAppointment: (payload: Record<string, unknown>) =>
+    api.post("/api/mobile/patient/appointments", payload),
+
+  /** GET /api/mobile/patient/records — consultation history (the vault). */
+  patientRecords: () =>
+    api.get<
+      Array<{
+        id: number;
+        consultationDate: string | null;
+        diagnosisNote: string | null;
+        symptomsNote: string | null;
+        doctorName: string | null;
+        medications: Array<{ id?: number; name?: string } | string>;
+      }>
+    >("/api/mobile/patient/records"),
+
+  /** GET /api/mobile/patient/emergency-contacts. */
+  emergencyContacts: () => api.get<{ contacts: Array<{ id: number; name: string; phone: string; relationship?: string | null }> }>("/api/mobile/patient/emergency-contacts"),
+
+  /** GET /api/mobile/patient/medical-profile — allergies, conditions, blood group. */
+  medicalProfile: () =>
+    api.get<{ allergies?: string[]; bloodGroup?: string | null; chronicConditions?: string[] } | null>("/api/mobile/patient/medical-profile"),
+
+  /** GET /api/mobile/doctor/home — today's (read-only) queue + stats. */
+  doctorHome: () =>
+    api.get<{
+      greetingName: string;
+      todaysAppointments: Array<{
+        id: number;
+        date: string;
+        time: string;
+        status: string;
+        patientName?: string | null;
+        patientString?: string | null;
+      }>;
+      stats: Record<string, unknown>;
+    }>("/api/mobile/doctor/home"),
+
+  /** GET /api/mobile/doctor/income-expense?period= — the payout ledger. */
+  doctorLedger: (period: "month" | "last_month" | "all" = "month") =>
+    api.get<{
+      rows: Array<{
+        id: number;
+        amount?: string | number;
+        date?: string;
+        description?: string | null;
+        type?: number | string;
+        billingId?: number | null;
+      }>;
+      incomeTotal: number;
+      expenseTotal: number;
+    }>(`/api/mobile/doctor/income-expense?period=${period}`),
+
+  /** GET /api/mobile/doctor/profile — the doctor's own user row. */
+  doctorProfile: () =>
+    api.get<{
+      id: number;
+      name: string;
+      qualification: string | null;
+      registrationNumber: string | null;
+      email?: string | null;
+      phone?: string | null;
+      hprId?: string | null;
+    }>("/api/mobile/doctor/profile"),
 };

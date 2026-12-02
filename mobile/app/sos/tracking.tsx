@@ -31,7 +31,10 @@ export default function SosTracking() {
   }, [poll]);
 
   const accepted = status?.status === "accepted" && status.doctor;
-  const otp = "4829"; // demo display; the real OTP arrives via push/panel only
+  // NOTE on the arrival code: in this system the secure arrival code is
+  // issued to the DOCTOR at accept time and never re-served on any patient
+  // read route (by design — a patient-facing code would defeat the identity
+  // check). The tracker therefore shows the handshake state, not a code.
 
   const cancel = async () => {
     setCancelling(true);
@@ -88,14 +91,17 @@ export default function SosTracking() {
           {!status ? <ActivityIndicator size="small" color={C.clinicalTeal} /> : null}
         </View>
 
-        {/* OTP card */}
+        {/* Arrival handshake card */}
         <Card style={{ marginTop: S.lg, alignItems: "center", backgroundColor: C.surfaceLow }}>
-          <Text style={[T.labelMd, { color: C.onSurfaceVariant }]}>SHARE OTP ON ARRIVAL</Text>
-          <Text style={[{ fontSize: 34, letterSpacing: 10, color: C.onSurface, fontFamily: F.mono, marginTop: S.sm }]}>
-            {otp}
-          </Text>
-          <Text style={[T.bodySm, { color: C.outline, marginTop: S.sm, textAlign: "center" }]}>
-            Read this code to the doctor — it starts the consultation.
+          <Ionicons
+            name={status?.otpVerifiedAt ? "checkmark-circle" : "shield-checkmark"}
+            size={30}
+            color={status?.otpVerifiedAt ? C.success : C.clinicalTeal}
+          />
+          <Text style={[T.labelMd, { color: C.onSurfaceVariant, marginTop: S.sm, textAlign: "center" }]}>
+            {status?.otpVerifiedAt
+              ? "Identity verified — consultation in progress"
+              : "Your doctor will confirm a secure arrival code with you"}
           </Text>
         </Card>
 
