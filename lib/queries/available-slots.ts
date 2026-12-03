@@ -189,6 +189,15 @@ export async function getAvailableSlots(doctorId: number, date: string, clinicId
   const holiday = ctx.holiday;
   const schedules = ctx.schedules;
 
+  // Shared state for both paths below. Declared before the no-schedule
+  // fallback because that path filters default times against booked slots
+  // and today's clock — referencing these after their old position threw a
+  // TDZ ReferenceError (HTTP 500) on any weekday without schedule rows.
+  const booked = new Set(ctx.booked);
+  const now = new Date();
+  const isToday = date === new Date().toLocaleDateString("en-CA");
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
   if (schedules.length === 0) {
     const dayOfWeek = weekdayOf(date);
     if (dayOfWeek === 0) {
@@ -208,12 +217,6 @@ export async function getAvailableSlots(doctorId: number, date: string, clinicId
       });
     return { slots: free, message: null, holiday };
   }
-
-  const booked = new Set(ctx.booked);
-
-  const now = new Date();
-  const isToday = date === new Date().toLocaleDateString("en-CA");
-  const nowMin = now.getHours() * 60 + now.getMinutes();
 
   const slots = new Set<string>();
   for (const s of schedules) {
