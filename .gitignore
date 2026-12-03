@@ -121,3 +121,12 @@ mobile/*.log
 
 # scratch lint output
 lint-out*.txt
+
+# SkoraCares mobile — session additions
+mobile/test-shots/
+mobile/apk/*.apk
+mobile/android/*.log
+mobile/android/.kotlin/
+logproxy.mjs
+shot1.png
+mobile/
