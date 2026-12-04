@@ -129,4 +129,4 @@ mobile/android/*.log
 mobile/android/.kotlin/
 logproxy.mjs
 shot1.png
-mobile/
+/mobile/

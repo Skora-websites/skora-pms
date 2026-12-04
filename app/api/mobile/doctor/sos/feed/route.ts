@@ -1,8 +1,9 @@
-import { and, desc, eq, gt } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { sosOffers, sosRequests, users, sosCases } from "@/lib/db/schema";
+import { sosOffers, sosRequests, users, sosCases, billings } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { maskPatient } from "@/lib/dispatch/geo";
+import { computeSosFare, getSosSettingsForClinic } from "@/lib/dispatch/settings";
 import { SOS_TTL_MIN } from "@/lib/config";
 import { apiError, apiOk } from "@/app/api/mobile/_helpers";
 
@@ -43,6 +44,7 @@ export async function GET() {
       id: sosOffers.id,
       requestId: sosOffers.sosRequestId,
       offerDistanceKm: sosOffers.distanceKm,
+      offerClinicId: sosOffers.clinicId,
       offerStatus: sosOffers.status,
       complaint: sosRequests.complaint,
       patientName: users.name,
@@ -67,15 +69,33 @@ export async function GET() {
     )
     .orderBy(desc(sosRequests.createdAt));
 
-  const offers = rows
-    .filter((r) => r.offerStatus === "broadcast")
-    .map((r) => ({
+  // Net payout per offer: the offering doctor's clinic → business
+  // sos_settings drive the fare (base + distance × perKm, surge-aware,
+  // min floored) — the same math billSosCase applies at completion, so the
+  // number on the alert can never drift from the bill.
+  const settingsCache = new Map<string, Awaited<ReturnType<typeof getSosSettingsForClinic>>>();
+  const payoutFor = async (clinicId: number | null, distanceKm: number | null): Promise<number> => {
+    const key = String(clinicId ?? "none");
+    let s = settingsCache.get(key);
+    if (!s) {
+      s = await getSosSettingsForClinic(clinicId);
+      settingsCache.set(key, s);
+    }
+    return computeSosFare(Number(distanceKm ?? 0), s);
+  };
+
+  const broadcast = rows.filter((r) => r.offerStatus === "broadcast");
+  const offers = [];
+  for (const r of broadcast) {
+    offers.push({
       requestId: r.requestId,
       distanceKm: r.offerDistanceKm,
       complaint: r.complaint,
       patient: maskPatient(r.patientName),
       createdAt: r.createdAt,
-    }));
+      payout: await payoutFor(r.offerClinicId ?? null, r.offerDistanceKm == null ? null : Number(r.offerDistanceKm)),
+    });
+  }
 
   const active = rows
     .filter((r) => r.offerStatus === "accepted")
@@ -89,5 +109,26 @@ export async function GET() {
       complaint: r.complaint,
     }));
 
-  return apiOk({ offers, active });
+  // Today's SOS earnings for this doctor — the sum of the bills the
+  // completed SOS cases produced today. Drives the duty card's
+  // "SOS: ₹X today" line instead of a hardcoded figure.
+  let sosEarningsToday = 0;
+  try {
+    const [earnRow] = await db
+      .select({ total: sql<string>`coalesce(sum(${billings.totalAmount}), 0)` })
+      .from(sosCases)
+      .innerJoin(billings, eq(sosCases.billingId, billings.id))
+      .where(
+        and(
+          eq(sosCases.doctorId, doctorId),
+          sql`date(${billings.billDate}) = curdate()`
+        )
+      );
+    sosEarningsToday = Number(earnRow?.total ?? 0);
+  } catch {
+    // A stats read failure must never break the dispatch feed.
+    sosEarningsToday = 0;
+  }
+
+  return apiOk({ offers, active, sosEarningsToday });
 }
