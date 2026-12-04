@@ -29,8 +29,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch {
     return apiError("Invalid input.", 400);
   }
-  if (!body || typeof body !== "object" || !body.vitals || typeof body.vitals !== "object") {
-    return apiError("Vitals are required.", 400);
+  if (!body || typeof body !== "object") {
+    return apiError("Invalid input.", 400);
   }
 
   const result = await saveSosEmr(requestId, body);
