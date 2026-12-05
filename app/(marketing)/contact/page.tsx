@@ -25,8 +25,8 @@ export default async function ContactPage() {
               {
                 icon: Phone,
                 label: "Call us",
-                value: settings?.companyMobile1 ?? "+91 921 7375 831",
-                href: `tel:${(settings?.companyMobile1 ?? "+91 921 7375 831").replace(/\s/g, "")}`,
+                value: settings?.companyMobile1 ?? "+91 8178 8910 27",
+                href: `tel:${(settings?.companyMobile1 ?? "+91 8178 8910 27").replace(/\s/g, "")}`,
               },
               {
                 icon: Mail,

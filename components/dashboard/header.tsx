@@ -113,7 +113,7 @@ export function DashboardHeader({
 
           {/* WhatsApp support shortcut (static wa.me link, per §5.2) */}
           <a
-            href="https://wa.me/919217375831"
+            href="https://wa.me/+918178891027"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-500 transition-colors hover:text-ink xl:flex"

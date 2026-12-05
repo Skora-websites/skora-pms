@@ -291,8 +291,8 @@ async function main() {
       companyShortName: "Skora",
       companyTagline: "Smarter Patient & Clinic Management",
       companyEmail1: "info@skoracares.com",
-      companyMobile1: "+91 9217375831",
-      companyWhatsapp1: "+91 9217375832",
+      companyMobile1: "+91 8178 8910 27",
+      companyWhatsapp1: "+91 8178 8910 27",
       currencyName: "INR",
       currencySymbol: "₹",
       defaultTrialDays: 15,
@@ -429,13 +429,13 @@ async function main() {
   await item({
     sectionKey: "products", title: "All-in-One Healthcare Management Platform",
     description: "Manage your complete healthcare operations with a powerful and easy-to-use platform. From patient records and prescriptions to staff management, billing, home visits, and multi-clinic operations — everything is available in one smart dashboard.",
-    badge: "⚙️ Explore Our Suite of Solutions", link: "tel:9217375832", linkText: "Contact Sales →", icon: "normal", order: 0,
+    badge: "⚙️ Explore Our Suite of Solutions", link: "tel:+918178891027", linkText: "Contact Sales →", icon: "normal", order: 0,
     features: ["Online Prescription Upload & Consent Form Submission", "Multi Vendor Integration for Lab Tests", "Staff, Role & Profile Management", "Home Visit Management with Map Integration", "Multi Clinic Management & White Label Solution", "Ledger Feature, I/E Management & Follow Up Management"],
   });
   await item({
     sectionKey: "products", title: "Smart, Affordable & Trusted Solution",
     description: "Designed for modern healthcare professionals, our platform offers premium features at the best price. Hundreds of doctors, clinics, and healthcare businesses already trust us to streamline their daily operations and improve patient care.",
-    badge: "🚀 Why Choose Us", link: "tel:9217375832", linkText: "Contact Sales →", icon: "reverse", order: 1,
+    badge: "🚀 Why Choose Us", link: "tel:+918178891027", linkText: "Contact Sales →", icon: "reverse", order: 1,
     features: ["PMS Complimentary for Existing Customers", "Affordable Paid PMS Plans Available", "15 Days Free Trial", "Easy to Use Interface", "Highest Features at Lowest Price", "24×7 Training & Support"],
   });
 

@@ -235,7 +235,7 @@ export function Sidebar({
               <p className="mt-1 text-[13px] font-semibold">Download Doctor App</p>
               <p className="mt-1 text-[11px] text-white/60">Manage appointments on the move</p>
               <a
-                href="https://wa.me/919217375831"
+                href="https://wa.me/+918178891027"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-full bg-brand-700 py-2 text-[12px] font-semibold text-white transition hover:bg-brand-600"
@@ -245,7 +245,7 @@ export function Sidebar({
               </a>
               <p className="mt-3 flex items-center gap-1.5 text-[11px] text-white/70">
                 <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-500" />
-                +91 921 7375 831 · 24×7
+                +91 8178 8910 27 · 24×7
               </p>
             </div>
           </div>

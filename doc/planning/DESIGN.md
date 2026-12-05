@@ -134,7 +134,7 @@
 - **Sidebar Footer Promo:**
   - Dark forest container (`#0D261E`) with contour lines:
   - "Download Doctor App" • "Manage appointments on the move"
-  - CTA Button: "Download App" + 24×7 WhatsApp Support indicator link (`+91 921 7375 831`).
+  - CTA Button: "Download App" + 24×7 WhatsApp Support indicator link (`+91 8178 8910 27`).
 
 ### 5.2 Top Navigation Bar (`h: 68px`)
 - **Global Search:**
