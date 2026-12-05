@@ -80,6 +80,23 @@ tmp-shot-*.png
 /pms.zip
 *.zip
 
+# mobile APK extraction artifacts (device-apk*, apkcheck/, device-app*.apk)
+device-apk*/
+apkcheck/
+device-app*.apk
+
+# local DB/seed probes
+dbq.ts
+pwtest.js
+
+# prod data dumps (local copies of prod DB)
+prod-doctors.json
+prod-home.json
+
+# local mobile sync scripts (Windows C:/ paths, machine-specific)
+sync-local.sh
+sync-prod.sh
+
 # scratch probes
 *.tmp.*
 
