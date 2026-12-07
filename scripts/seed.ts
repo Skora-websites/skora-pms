@@ -180,8 +180,10 @@ async function main() {
   const superAdminRoleId = await ensureRole("Super Admin");
   const doctorRoleId = await ensureRole("Doctor");
   const receptionistRoleId = await ensureRole("Receptionist");
-  const accountantRoleId = await ensureRole("Accountant");
-  await ensureRole("Nurse");
+  // Decision D8 (reevaluation 2026-12): Accountant and Nurse were seeded but
+  // have NO code surface — no route, guard or UI references them. They are no
+  // longer created on fresh installs. Existing databases keep their rows
+  // (harmless; still protected as system roles in app/doctor/roles/actions.ts).
 
   // Grants: only add missing pairs, never duplicate them on a re-run.
   const existingGrants = await db
@@ -224,10 +226,6 @@ async function main() {
   // Upcoming Appointments group; Consultations/Online Consultations stay
   // doctor-only via DOCTOR_ONLY_PATHS). Matches drizzle/0039 for existing DBs.
   const rolePermTemplates: [number, string[]][] = [
-    [
-      accountantRoleId,
-      ["income-expense", "income-expense-list", "income-expense-export", "billing", "billing-list", "billing-print"],
-    ],
     [
       receptionistRoleId,
       [

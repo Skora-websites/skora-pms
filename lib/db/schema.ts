@@ -540,6 +540,13 @@ export const doctorClinics = mysqlTable(
   "doctor_clinics",
   {
     id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    /**
+     * The clinic's OWNER (reevaluation D2, 2026-12): this row IS the clinic —
+     * its location, fee, geo and schedule all live here, and `doctorId` is
+     * the doctor who owns it. Membership of OTHER doctors at this clinic is a
+     * separate table (`clinic_doctors`). Scope = members ∪ owners — see
+     * getPracticeDoctorIds / doctorIdsForClinics.
+     */
     doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
     clinicName: varchar("clinic_name", { length: 255 }).notNull(),
     addressType: mysqlEnum("address_type", ["manual", "map"]).default("manual"),
@@ -634,6 +641,12 @@ export const clinicDoctors = mysqlTable(
   "clinic_doctors",
   {
     id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    /**
+     * Membership rows (reevaluation D2, 2026-12): a doctor PRACTICING at a
+     * clinic owned by someone else. The clinic entity itself is
+     * `doctor_clinics` (whose doctorId is the owner, not a member). Staff
+     * read/write scope unions these members with the clinic owners.
+     */
     clinicId: bigint("clinic_id", { mode: "number" }).notNull(),
     doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
     isActive: boolean("is_active").default(true),

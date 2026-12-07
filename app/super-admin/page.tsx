@@ -11,6 +11,7 @@ import {
   ClipboardList,
   PanelsTopLeft,
   ShieldCheck,
+  MailWarning,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import {
@@ -21,6 +22,7 @@ import {
   getTopClinics,
   getRecentTickets,
 } from "@/lib/queries/super-admin";
+import { getMailSettings } from "@/lib/queries/admin";
 import { getDormantAccounts } from "@/lib/queries/analytics";
 import { StatCard, PageHeader, StatusBadge } from "@/components/ui/dashboard-ui";
 import { MiniBarChart } from "@/components/dashboard/mini-bar-chart";
@@ -30,7 +32,7 @@ export const metadata: Metadata = { title: "Dashboard · Super Admin" };
 
 export default async function SuperAdminDashboardPage() {
   await requireRole(["super_admin"]);
-  const [stats, doctors, doctorGrowth, patientGrowth, topClinics, recentTickets, dormant] =
+  const [stats, doctors, doctorGrowth, patientGrowth, topClinics, recentTickets, dormant, mail] =
     await Promise.all([
       getSuperAdminStats(),
       getDoctors(),
@@ -39,6 +41,7 @@ export default async function SuperAdminDashboardPage() {
       getTopClinics(5),
       getRecentTickets(5),
       getDormantAccounts(90),
+      getMailSettings(),
     ]);
 
   return (
@@ -47,6 +50,23 @@ export default async function SuperAdminDashboardPage() {
         title="Platform overview"
         subtitle={formatDate(new Date())}
       />
+
+      {/* Reevaluation Phase 2: a fresh install ships with no SMTP row, which
+          silently blocks signup OTP and password-reset mail. Surface it where
+          the person who can fix it is looking. */}
+      {!mail?.host && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900">
+          <MailWarning className="h-4 w-4 shrink-0" />
+          Email is not configured — signup verification codes and password-reset
+          mail cannot be delivered.
+          <Link
+            href="/super-admin/email-setup"
+            className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
+          >
+            Configure SMTP →
+          </Link>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={UserCog} tone="brand" label="Doctors" value={stats.doctors} hint="Registered practices" />
