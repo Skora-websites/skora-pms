@@ -62,10 +62,10 @@ jobs:
 
     services:
       mysql:
-        image: mysql:8.0
+        image: mariadb:11.8  # migrations use utf8mb4_uca1400_ai_ci — a MariaDB 10.10+ collation
         env:
-          MYSQL_ROOT_PASSWORD: ciroot
-          MYSQL_DATABASE: skoracares_db
+          MARIADB_ROOT_PASSWORD: ciroot
+          MARIADB_DATABASE: skoracares_db
         ports:
           - 3306:3306
         options: >-
