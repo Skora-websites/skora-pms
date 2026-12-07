@@ -45,12 +45,67 @@ jobs:
       - name: Verify Navigation & Route Links
         run: node scripts/check-shell-links.mjs
 
+      - name: Verify Server Action Guards
+        run: node scripts/check-actions.mjs
+
+      - name: Verify API Inventory Freshness
+        run: node scripts/generate-api-inventory.mjs --check
+
+  # =========================================================================
+  # STAGE 1b: Automated Test Suite (needs a live MySQL — fixture suites write
+  # through the real db singleton and sweep @fixture.test rows)
+  # =========================================================================
+  tests:
+    name: Test Suite (199 tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ciroot
+          MYSQL_DATABASE: skoracares_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: mysql://root:ciroot@127.0.0.1:3306/skoracares_db
+      AUTH_SECRET: ci-only-3f9a1c7e5b2d84f06a1e93c7d4b80f2659e1a7c3d5b09f4826e7a3c1d9f0b452
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Apply Database Schema
+        run: npm run db:migrate
+
+      - name: Seed Reference Data
+        run: npm run db:seed
+
+      - name: Run Test Suite
+        run: npm test
+
   # =========================================================================
   # STAGE 2: Automated Production Deployment to aaPanel
   # =========================================================================
   deploy:
     name: Deploy to aaPanel Production
-    needs: verify
+    needs: [verify, tests]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     if: github.ref == 'refs/heads/main'
