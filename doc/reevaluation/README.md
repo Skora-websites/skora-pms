@@ -128,4 +128,4 @@ Each phase's dependencies, acceptance criteria and rollback strategy: `implement
 5. `business-logic.md` · `workflows.md` — rules and journeys
 6. `database.md` · `api.md` · `architecture.md` · `design.md` · `prd.md`
 
-**STATUS: implemented (2026-12-07).** All approved phases are done and pushed — decisions D1–D8 resolved, test suite restored (199 green), five guard scripts, CI gates the deploy on all of them. The as-built deltas are recorded in `implementation-plan.md` §completion. Remaining open items: mobile-route triage (blocked on the RN repo) and the product-decision UX backlog in `design.md`.
+**STATUS: implemented (2026-12-07).** All approved phases are done and pushed — decisions D1–D8 resolved, test suite restored (199 green), five guard scripts, CI gates the deploy on all of them. The as-built deltas are recorded in `implementation-plan.md` §completion. Remaining open items: product-decision backlog (D9–D11 in `mobile-triage.md`, UX items in `design.md`) and the production reconciliation step in `doc/deployment/`.
