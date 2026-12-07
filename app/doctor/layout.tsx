@@ -89,7 +89,6 @@ export default async function DoctorLayout({
     // DOCTOR_ONLY_PATHS in lib/auth/permissions.ts (nav audit §1.3).
     { perm: "dashboard", label: "Consult (PDF)", href: "/doctor/consult-pdf", icon: "file-text", section: "General", doctorOnly: true },
     { perm: "dashboard", label: "Reference", href: "/doctor/reference", icon: "newspaper", section: "General", doctorOnly: true },
-    { perm: "dashboard", label: "Help / FAQ", href: "/doctor/faq", icon: "help-circle", section: "General", doctorOnly: true },
     { perm: "roles-permissions", label: "My Staff", href: "/doctor/staff", icon: "users", section: "Administration" },
     { perm: "roles-permissions", label: "Roles & Permission", href: "/doctor/roles", icon: "user-cog", section: "Administration" },
   ];

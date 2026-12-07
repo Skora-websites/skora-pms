@@ -248,11 +248,14 @@ export function ConsultationForm({
           </div>
         </div>
 
-        <div className="mt-5">
+        <div className="mt-5 scroll-mt-24" id="prescription">
           <div className="mb-2 flex items-center justify-between gap-3">
             <div>
-              <p className="text-sm font-semibold text-slate-700">Structured medications</p>
-              <p className="text-xs text-slate-400">These are saved as the e-prescription lines and appear in the PDF and patient view.</p>
+              <p className="text-sm font-semibold text-slate-700">Prescription</p>
+              <p className="text-xs text-slate-400">
+                Add each medicine below — these lines become the e-prescription on the patient&apos;s
+                PDF and record.
+              </p>
             </div>
             <button
               type="button"

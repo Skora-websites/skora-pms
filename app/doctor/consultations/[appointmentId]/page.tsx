@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { FileDown, Stethoscope, ReceiptText } from "lucide-react";
+import { FileDown, Stethoscope, ReceiptText, FilePlus2 } from "lucide-react";
 import { and, asc, eq } from "drizzle-orm";
 import { requireRole } from "@/lib/auth/guard";
 import {
@@ -74,17 +74,29 @@ export default async function ConsultationPage({
             {formatDate(appointment.date)} · {appointment.time} · {(appointment.caseType ?? "Appointment").replace(/_/g, " ")}
           </p>
         </div>
-        {existingConsultation ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Add Prescription — the primary action of the visit (dashboard
+              audit §3.3): it anchors straight to the prescription section of
+              the consultation form, so a doctor never has to hunt for it. */}
           <a
-            href={`/api/prescriptions/${existingConsultation.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-[13px] font-semibold text-brand-800 transition-all hover:bg-brand-100"
+            href="#prescription"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand-800 px-4 py-2.5 text-[13px] font-semibold text-white transition-all hover:bg-brand-700"
           >
-            <FileDown className="h-4 w-4" />
-            Download Prescription
+            <FilePlus2 className="h-4 w-4" />
+            Add Prescription
           </a>
-        ) : null}
+          {existingConsultation ? (
+            <a
+              href={`/api/prescriptions/${existingConsultation.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2.5 text-[13px] font-semibold text-brand-800 transition-all hover:bg-brand-100"
+            >
+              <FileDown className="h-4 w-4" />
+              Download Prescription
+            </a>
+          ) : null}
+        </div>
       </div>
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">

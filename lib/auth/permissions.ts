@@ -42,7 +42,6 @@ export const DOCTOR_ROUTE_PERMISSIONS: { prefix: string; perm: DoctorNavPerm }[]
   { prefix: "/doctor/consultations", perm: "dashboard" },
   { prefix: "/doctor/online-consultations", perm: "dashboard" },
   { prefix: "/doctor/notifications", perm: "dashboard" },
-  { prefix: "/doctor/faq", perm: "dashboard" },
   { prefix: "/doctor/consult-pdf", perm: "dashboard" },
   { prefix: "/doctor/reference", perm: "dashboard" },
   { prefix: "/doctor/profile", perm: "dashboard" },
@@ -66,7 +65,6 @@ export const DOCTOR_ONLY_PATHS = [
   "/doctor/emergency",
   "/doctor/consult-pdf",
   "/doctor/reference",
-  "/doctor/faq",
 ];
 
 /** Module permission required for a doctor-dashboard pathname (or null). */
