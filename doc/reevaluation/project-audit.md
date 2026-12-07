@@ -45,7 +45,7 @@
 |---|---|---|---|---|---|
 | Verification | Suites deleted (`aade259`) [C] | Zero automated safety net on a PHI+payments app | Rebuild suites: auth/scope → booking → billing; CI gate | **P0** | High |
 | Data model | `doctor_clinics` (owner entity) + `clinic_doctors` (membership) [C] | ~~Ambiguity~~ **RESOLVED in implementation:** distinct roles, scope = members ∪ owners, documented in schema — no merge | Keep; contract documented | closed | — |
-| Finance | Legacy `transactions` income/expense + `ledger_transactions` [C] | Parallel money trails confuse reporting (income already read-only) | Expense merge into ledger — deferred with dual-run plan (financial reporting must not break) | P1 | High |
+| Finance | `transactions` (practice journal: payment events + expenses) + `ledger_transactions` (platform split) [C] | ~~Parallel trails~~ **RESOLVED:** distinct granularity/audience; two-ledger invariant documented — merging would break partial-payment history | No merge; invariant in schema.ts | closed | — |
 | Roles | Accountant/Nurse seeded, unused [C] | ~~Dead roles~~ **RESOLVED: no longer seeded (D8)**; legacy rows stay protected as system roles | Done | closed | — |
 | Deployment | Single-instance by design [C] | Nothing fails fast if a second PM2 worker starts | Startup assertion + deploy checklist automation | P1 | High |
 | Email ops | `mail_settings` empty on fresh install [C] | OTP mail silently not configured | Onboarding checklist + super-admin banner when unconfigured | P2 | Medium |

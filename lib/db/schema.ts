@@ -894,6 +894,13 @@ export const billings = mysqlTable(
  * is the residual so the money columns always sum exactly. `status` starts
  * PENDING — it is the split computed at rest, not the cash movement;
  * Razorpay Route settlement lands later on `razorpay_transfer_id`.
+ *
+ * TWO-LEDGER INVARIANT (reevaluation D3, 2026-12): this table is the
+ * PLATFORM SPLIT — one settlement row per bill, never per payment event.
+ * Practice bookkeeping (per-collection events, partial payments, expenses
+ * with receipts) lives in `transactions`. The two are not duplicates:
+ * different granularity, different audience. Do not "consolidate" one into
+ * the other — a per-bill ledger cannot represent partial-payment history.
  */
 export const ledgerTransactions = mysqlTable(
   "ledger_transactions",
@@ -940,6 +947,14 @@ export const transactions = mysqlTable(
   "transactions",
   {
     id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    /**
+     * Practice bookkeeping journal (reevaluation D3, 2026-12): per-payment
+     * EVENT rows for bills (type 1, billingId set — partial payments produce
+     * one row per collection) plus manual/legacy income and expense rows
+     * (type 2) with receipts and approval workflow. NOT a duplicate of
+     * `ledger_transactions`, which is the platform split (one row per bill).
+     * See the TWO-LEDGER INVARIANT comment there.
+     */
     userId: bigint("user_id", { mode: "number" }).notNull(),
     type: tinyint("type", { unsigned: true }).notNull(),
     incomeTypeId: bigint("income_type_id", { mode: "number" }),

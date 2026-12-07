@@ -79,7 +79,7 @@
 |---|---|---|
 | D1 | Test-suite rebuild scope | **DONE** — full 36-suite/199-test restoration, all green |
 | D2 | Clinic-entity model | **RESOLVED — no merge.** Data audit: `doctor_clinics.doctorId` = clinic owner; `clinic_doctors` = member doctors; scope = members ∪ owners. Dual-table design is load-bearing (23+21+14+11 code references). Contract documented in `lib/db/schema.ts`. |
-| D3 | Income/expense merge into ledger | **Deferred with plan** — income side already read-only; expense merge needs a dual-run cycle before cutover (financial reporting must not break). Scheduled as its own session. |
+| D3 | Income/expense merge into ledger | **RESOLVED — no merge (analysis reversal).** The two tables have different granularity and audience: `transactions` = practice bookkeeping journal (per-collection events incl. partial payments, expenses with receipts/approvals); `ledger_transactions` = platform split (one row per bill, UNIQUE billing_id). Merging would destroy partial-payment history. Two-ledger invariant documented in schema.ts. |
 | D4 | `credit` payment method | **RESOLVED — audit self-correction.** The workflow EXISTS (credit bill → CollectCreditButton → collect action converts to a real payment). Finding withdrawn. |
 | D5 | Vendor module | **RESOLVED — vendors-as-payees is the de facto design** (used by the Pay-to-Vendor bill flow); the token-gated upload page stays for lab reports. |
 | D6 | Patient lab-test web booking | deferred (mobile-only) |

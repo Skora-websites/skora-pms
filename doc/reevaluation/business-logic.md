@@ -49,7 +49,7 @@ pending ──confirm──▶ confirmed ──complete──▶ completed
 | Every realized payment → `ledger_transactions` with owner share snapshot (`commission_percent` at payment time) | ✅ |
 | Vendor entity is doctor-scoped (`vendors.doctor_id`) while money is business-scoped | ⚠️ inconsistency → D5 |
 | Refund on cancel-after-online-pay | ⚠️ [R] trace required |
-| Legacy `transactions` (income/expense) | ⚠️ D3: merge expenses into ledger, freeze income as archive (UI already read-only) |
+| `transactions` vs `ledger_transactions` | ✅ TWO-LEDGER INVARIANT: transactions = practice bookkeeping journal (per-collection payment events incl. partials, manual income, expenses w/ receipts + approval); ledger = platform split (one row per bill). Not duplicates — do not merge. |
 
 ## 5. Approval & rejection mechanisms ✅
 
