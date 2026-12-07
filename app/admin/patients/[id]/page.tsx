@@ -5,6 +5,7 @@ import { CalendarPlus } from "lucide-react";
 
 import { getScopedPatient } from "@/lib/queries/admin";
 import { requireAdminTier } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { PageHeader, StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, initials } from "@/lib/utils";
@@ -18,7 +19,9 @@ export default async function AdminPatientDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireAdminTier("/admin/patients");
+  const { user } = await requireAdminTier("/admin/patients");
+  // Booking button follows the "appointments-create" gate (roles/permissions audit §2.3).
+  const canBook = await canBookAppointments(user);
   const scope = await getBusinessScope();
   const { id } = await params;
   const patientId = Number(id);
@@ -45,9 +48,11 @@ export default async function AdminPatientDetailPage({
           </p>
         </div>
         <StatusBadge status={patient.status ?? "active"} />
-        <Link href={`/admin/appointments/book?patient=${patient.id}`} className="btn-primary !py-2 text-xs">
-          <CalendarPlus className="h-3.5 w-3.5" /> Book
-        </Link>
+        {canBook && (
+          <Link href={`/admin/appointments/book?patient=${patient.id}`} className="btn-primary !py-2 text-xs">
+            <CalendarPlus className="h-3.5 w-3.5" /> Book
+          </Link>
+        )}
         <Link href="/admin/patients" className="btn-secondary !py-2 text-xs">
           Back to list
         </Link>

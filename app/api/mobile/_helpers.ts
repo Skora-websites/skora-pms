@@ -128,10 +128,13 @@ export const requirePatientActor: () => Promise<CurrentUser | Response> = withTh
 );
 
 /**
- * Doctor-only areas (`DOCTOR_ONLY_PATHS`) — emergency history, consultations,
- * online consultations. Delegates to the existing doctor-only API guard,
- * which rejects every role that is not `doctor` and therefore never resolves
- * a receptionist to a linked practice owner.
+ * Doctor-only mobile areas — emergency history, consultations,
+ * online consultations. The mobile app is the doctor app (no receptionist
+ * surface), so these endpoints stay doctor-only even though the WEB panel
+ * now admits receptionists to the consultation pages (nav audit §1.3).
+ * Delegates to the existing doctor-only API guard, which rejects every role
+ * that is not `doctor` and therefore never resolves a receptionist to a
+ * linked practice owner.
  */
 export const requireDoctorActor: () => Promise<CurrentUser | Response> = withThrottle(() =>
   requireApiDoctorOnly(["doctor"])

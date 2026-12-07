@@ -401,8 +401,6 @@ export async function saveConsultation(
   return { error: null, consultationId };
 }
 
-type TicketAction = { error: string | null };
-
 export async function updateFollowUpStatus(consultationId: number, status: string) {
   if (!isFollowUpStatus(status)) return;
   const scope = await requireWriteScope("follow-up-status-update");
@@ -440,23 +438,34 @@ export async function updateFollowUpStatus(consultationId: number, status: strin
 // which a brand-new ticket does not have yet.
 const supportTicketSubjectSchema = z.object({ subject: z.string().trim().min(3).max(200) });
 
+type TicketAction = { error: string | null; success?: boolean };
+
 export async function createSupportTicket(
   _prev: TicketAction,
   formData: FormData
 ): Promise<TicketAction> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!["doctor", "receptionist"].includes(user.role)) {
+  // Every staff tier can raise a ticket (support audit §8): doctors,
+  // receptionists, business owners and clinic managers. The owner tier
+  // bypasses module permissions (requireAdminTier parity); other tiers need
+  // the support module.
+  if (!["doctor", "receptionist", "admin", "manager"].includes(user.role)) {
     redirect(homePathForRole(user.role));
   }
-  const allowed = await hasPermission(user.id, "support-view");
-  if (!allowed) return { error: "You don't have permission to open support tickets." };
+  if (user.role !== "admin") {
+    const allowed = await hasPermission(user.id, "support-view");
+    if (!allowed) return { error: "You don't have permission to open support tickets." };
+  }
   const subject = String(formData.get("subject") ?? "").trim();
   const message = String(formData.get("message") ?? "").trim();
 
   const parsed = supportTicketSubjectSchema.safeParse({ subject });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input." };
+  }
+  if (message.length < 3) {
+    return { error: "Describe the issue in the message field." };
   }
 
   const now = new Date();
@@ -479,7 +488,8 @@ export async function createSupportTicket(
   void audit.supportTicketCreated(user.id, { subject });
 
   revalidatePath("/doctor/support");
-  return { error: null };
+  revalidatePath("/admin/support");
+  return { error: null, success: true };
 }
 
 export async function replySupportTicket(ticketId: number, formData: FormData) {

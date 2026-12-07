@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clinicDoctors, doctorClinics, doctorSchedules, receptionistClinics, users } from "@/lib/db/schema";
 
@@ -128,7 +128,9 @@ export const listDoctorIdsFor = cache(
   }
 );
 
-/** Doctor profiles visible in a practice's booking dropdown. */
+/** Doctor profiles visible in a practice's booking dropdown. Owner-doctors
+ *  ("Is also a Doctor", owner audit §3.2) are included — they practice at
+ *  their own clinic even though their account role is `admin`. */
 export type PracticeDoctor = {
   id: number;
   name: string;
@@ -146,10 +148,16 @@ export const getPracticeDoctors = cache(async (doctorId: number): Promise<Practi
       qualification: users.qualification,
     })
     .from(users)
-    .where(and(inArray(users.id, ids), eq(users.role, "doctor")))
+    .where(
+      and(
+        inArray(users.id, ids),
+        or(eq(users.role, "doctor"), eq(users.isAlsoDoctor, true))
+      )
+    )
     .orderBy(asc(users.id));
   // The resolved owner may be a doctor-role user missing from the filtered
-  // rows only if their role changed — keep the dropdown strictly doctors.
+  // rows only if their role changed — keep the dropdown strictly doctors
+  // (plus owner-doctors via the is_also_doctor flag).
   return rows;
 });
 

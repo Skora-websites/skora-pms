@@ -5,7 +5,7 @@ import { FileDown, Stethoscope, ReceiptText } from "lucide-react";
 import { and, asc, eq } from "drizzle-orm";
 import { requireRole } from "@/lib/auth/guard";
 import {
-  getAppointmentById,
+  getAppointmentInPractice,
   getBillingTypes,
 } from "@/lib/queries/doctor";
 import { db } from "@/lib/db";
@@ -14,6 +14,7 @@ import { formatDate } from "@/lib/utils";
 import { ConsultationForm } from "./consultation-form";
 import { ConsultationBillingForm } from "../../billing/consultation-billing-form";
 import { resolvePracticeDoctorId } from "@/lib/queries/doctor";
+import { listDoctorIdsFor } from "@/lib/queries/clinic";
 
 export const metadata: Metadata = { title: "Consultation · Doctor" };
 
@@ -25,7 +26,13 @@ export default async function ConsultationPage({
   const user = await requireRole(["doctor", "receptionist"]);
   const doctorId = resolvePracticeDoctorId(user);
   const { appointmentId } = await params;
-  const appointment = await getAppointmentById(doctorId, Number(appointmentId));
+  // Practice-scope lookup (panel audit §6.4): the old single-doctor lookup
+  // 404'd when a clinic-owner doctor opened a consultation for an appointment
+  // belonging to a member doctor of their own practice. listDoctorIdsFor
+  // mirrors the appointments list scope (own for members, practice-wide for
+  // owners/receptionists).
+  const doctorIds = await listDoctorIdsFor(user, doctorId);
+  const appointment = await getAppointmentInPractice(doctorIds, Number(appointmentId));
   if (!appointment) notFound();
 
   const [existingConsultation, billingTypes] = await Promise.all([

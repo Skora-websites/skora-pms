@@ -22,6 +22,7 @@ import {
   listScopedClinicSummaries,
 } from "@/lib/queries/admin";
 import { requireAdminTier } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getRates, getArAging, getDoctorPerformance, getCohorts } from "@/lib/queries/analytics";
 import { PageHeader, StatCard, StatusBadge, EmptyState } from "@/components/ui/dashboard-ui";
@@ -39,7 +40,10 @@ const monthStartStr = () => {
 };
 
 export default async function AdminOverviewPage() {
-  const { viewerRole } = await requireAdminTier();
+  const { user, viewerRole } = await requireAdminTier();
+  // Booking UI follows the "appointments-create" gate everywhere (roles/
+  // permissions audit §2.3) — the owner never sees a booking entry point.
+  const canBook = await canBookAppointments(user);
   const scope = await getBusinessScope();
 
   // Clinic managers get the full "Clinic OS" practice-intelligence dashboard
@@ -53,6 +57,7 @@ export default async function AdminOverviewPage() {
         clinicIds={scope.clinicIds}
         businessName={businessName ?? "Clinic"}
         clinicCount={scope.clinicIds.length}
+        canBook={canBook}
       />
     );
   }
@@ -205,9 +210,9 @@ export default async function AdminOverviewPage() {
         done: activeStaff > 0,
       },
       {
-        label: "Book the first appointment",
-        hint: "Everything is ready — see it work",
-        href: "/admin/appointments/book",
+        label: "Have your staff book the first appointment",
+        hint: "Managers and reception book — see it work",
+        href: "/admin/staff",
         done: hasFirstBooking,
       },
     ];
@@ -244,13 +249,17 @@ export default async function AdminOverviewPage() {
           <span className="text-xs text-slate-400">Quick management shortcuts</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          {/* Booking is delegated to the front desk — the owner never sees a
+              booking entry point (roles/permissions audit §2.3). */}
           {[
-            { icon: CalendarPlus, label: "Book Visit", hint: "New appointment", href: "/admin/appointments/book" },
+            ...(canBook
+              ? [{ icon: CalendarPlus, label: "Book Visit", hint: "New appointment", href: "/admin/appointments/book" }]
+              : []),
             { icon: UserPlus, label: "Add Patient", hint: "Register patient", href: "/admin/patients/new" },
             { icon: Building2, label: "Clinics", hint: "Branches & setup", href: "/admin/clinics" },
             { icon: Users, label: "Staff Roster", hint: "Doctors & team", href: "/admin/staff" },
             { icon: Clock, label: "Schedule", hint: "OPD hours & slots", href: "/admin/schedule" },
-            { icon: CreditCard, label: "Billing", hint: "Invoices & ledger", href: "/admin/billing" },
+            { icon: CreditCard, label: "Patient Billing", hint: "Invoices & receipts", href: "/admin/billing" },
           ].map((q) => (
             <Link
               key={q.href}

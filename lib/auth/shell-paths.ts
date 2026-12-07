@@ -49,9 +49,11 @@ export function normalizeShell(roleOrLabel: string | null | undefined): Shell {
 }
 
 /**
- * Per-appointment consultation detail. Receptionists are excluded by
- * `DOCTOR_ONLY_PATHS` (the consultation flow is clinical, not front-desk);
- * the admin route is the owner-parity detail view.
+ * Per-appointment consultation detail. Receptionists reach the same detail
+ * page under their own /receptionist/* prefix (nav audit §1.3 lifted the
+ * doctor-only wall for the consultation pages; DOCTOR_ONLY_PATHS still keeps
+ * them out of emergency and the doctor's own tools). The admin route is the
+ * owner-parity detail view.
  */
 export function consultationDetailPath(
   shell: Shell,
@@ -60,6 +62,8 @@ export function consultationDetailPath(
   switch (shell) {
     case "doctor":
       return `/doctor/consultations/${appointmentId}`;
+    case "receptionist":
+      return `/receptionist/consultations/${appointmentId}`;
     case "admin":
       return `/admin/consultations/${appointmentId}`;
     default:

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Plus, X, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createTestBooking, updateTestBooking } from "./actions";
@@ -13,7 +13,7 @@ type Test = { id: number; name: string; price: string | null };
 
 type Suggest = { id: number; name: string; phone: string | null; registrationId: string | null };
 
-const PAYMENT_METHODS = ["pending", "upi", "cash", "card", "netbanking"];
+const PAYMENT_METHODS = ["pending", "upi", "cash", "card", "netbanking", "vendor"];
 
 const PAYMENT_LABELS: Record<string, string> = {
   pending: "Pending payment",
@@ -21,6 +21,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   cash: "Cash",
   card: "Card",
   netbanking: "Net banking",
+  vendor: "Pay to Vendor",
 };
 
 export function BookingForm({
@@ -35,6 +36,13 @@ export function BookingForm({
   onClose?: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  // Booking audit §5.1: the modal must not close when an option is picked
+  // with the mouse. Chrome/Edge deliver the click that dismisses a NATIVE
+  // <select> dropdown on the element under the cursor — which can be the
+  // overlay — so a plain onClick={close} on the overlay closed the form
+  // whenever an option was chosen. Track where the press STARTED instead:
+  // the overlay click only closes when the mousedown also began on it.
+  const pressStartedOnOverlay = useRef(false);
   const [state, formAction, pending] = useActionState(
     booking ? updateTestBooking : createTestBooking,
     initialState
@@ -111,7 +119,16 @@ export function BookingForm({
       )}
 
       {(open || booking) && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={close}>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          onMouseDown={(e) => {
+            pressStartedOnOverlay.current = e.target === e.currentTarget;
+          }}
+          onClick={(e) => {
+            if (pressStartedOnOverlay.current && e.target === e.currentTarget) close();
+            pressStartedOnOverlay.current = false;
+          }}
+        >
           <div
             className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
@@ -146,7 +163,9 @@ export function BookingForm({
             >
               {/* Patient lookup */}
               <div>
-                <label className="label">Patient</label>
+                <label className="label">
+                  Patient <span aria-hidden="true" className="text-red-500">*</span>
+                </label>
                 {selectedPatient ? (
                   <div className="flex items-center justify-between rounded-xl border border-accent-200 bg-accent-50 px-4 py-2.5">
                     <div className="min-w-0">
@@ -164,37 +183,43 @@ export function BookingForm({
                     </button>
                   </div>
                 ) : (
-                  <div className="relative">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <input
-                      value={query}
-                      onChange={(e) => handleQueryChange(e.target.value)}
-                      placeholder="Search by mobile number or name…"
-                      className="input pl-9"
-                    />
-                    {suggestions.length > 0 && (
-                      <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
-                        {suggestions.map((s) => (
-                          <button
-                            key={s.id}
-                            type="button"
-                            onClick={async () => {
-                              setSelectedPatient(s);
-                              setSuggestions([]);
-                              await fetchPatient("mobile", s.phone ?? "");
-                            }}
-                            className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-brand-50"
-                          >
-                            <span className="font-medium text-slate-800">{s.name}</span>
-                            <span className="text-xs text-slate-400">
-                              {s.registrationId} · {s.phone}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
+                  <div className="space-y-2">
+                    {/* The relative wrapper holds ONLY the search input + its
+                        suggestion list, so the absolutely-positioned icon
+                        centers on the input (booking audit §5.5) — it used to
+                        span the manual inputs below too and sat askew. */}
+                    <div className="relative">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        value={query}
+                        onChange={(e) => handleQueryChange(e.target.value)}
+                        placeholder="Search by mobile number or name…"
+                        className="input pl-9"
+                      />
+                      {suggestions.length > 0 && (
+                        <div className="absolute z-10 mt-1 w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+                          {suggestions.map((s) => (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={async () => {
+                                setSelectedPatient(s);
+                                setSuggestions([]);
+                                await fetchPatient("mobile", s.phone ?? "");
+                              }}
+                              className="flex w-full items-center justify-between px-4 py-2.5 text-left text-sm hover:bg-brand-50"
+                            >
+                              <span className="font-medium text-slate-800">{s.name}</span>
+                              <span className="text-xs text-slate-400">
+                                {s.registrationId} · {s.phone}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
                     {!selectedPatient && (
-                      <div className="mt-2 grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 gap-2">
                         <input name="registration_id" placeholder="Registration ID (PAT…)" className="input !py-2 !text-xs" />
                         <input name="phone" placeholder="Mobile number" className="input !py-2 !text-xs" />
                       </div>
@@ -205,7 +230,9 @@ export function BookingForm({
 
               {/* Vendor */}
               <div>
-                <label htmlFor="vendor_id" className="label">Vendor</label>
+                <label htmlFor="vendor_id" className="label">
+                  Vendor <span aria-hidden="true" className="text-red-500">*</span>
+                </label>
                 <select id="vendor_id" name="vendor_id" required defaultValue={booking?.vendorId ?? ""} className="input">
                   <option value="" disabled>
                     Select vendor…
@@ -223,7 +250,9 @@ export function BookingForm({
 
               {/* Tests */}
               <div>
-                <label className="label">Tests (auto-prices total)</label>
+                <label className="label">
+                  Tests (auto-prices total) <span aria-hidden="true" className="text-red-500">*</span>
+                </label>
                 <div className="grid max-h-44 gap-1.5 overflow-y-auto rounded-xl border border-slate-200 p-2.5">
                   {tests.map((t) => (
                     <label
@@ -279,7 +308,9 @@ export function BookingForm({
               <div className="rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="label">Payment method</label>
+                    <label className="label">
+                      Payment method <span aria-hidden="true" className="text-red-500">*</span>
+                    </label>
                     <select
                       value={paymentMethod}
                       onChange={(e) => setPaymentMethod(e.target.value)}
@@ -294,7 +325,11 @@ export function BookingForm({
                   </div>
                   <div>
                     <label htmlFor="amount" className="label">
-                      {paymentMethod === "pending" ? "Amount received (₹) — pay later" : "Amount received (₹)"}
+                      {paymentMethod === "pending"
+                        ? "Amount received (₹) — pay later"
+                        : paymentMethod === "vendor"
+                          ? "Amount received (₹) — collected by vendor"
+                          : "Amount received (₹)"}
                     </label>
                     <input
                       id="amount"
@@ -303,7 +338,7 @@ export function BookingForm({
                       min="0"
                       step="0.01"
                       defaultValue={booking?.paymentAmount ?? "0"}
-                      disabled={paymentMethod === "pending"}
+                      disabled={paymentMethod === "pending" || paymentMethod === "vendor"}
                       className="input disabled:bg-slate-100 disabled:text-slate-400"
                     />
                   </div>
@@ -312,6 +347,13 @@ export function BookingForm({
                 {paymentMethod === "pending" && (
                   <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
                     No payment will be collected now — the bill is created as pending and can be settled later from Billing.
+                  </p>
+                )}
+
+                {paymentMethod === "vendor" && (
+                  <p className="mt-2 rounded-xl border border-brand-200 bg-brand-50 px-3 py-2 text-xs font-medium text-brand-800">
+                    The patient pays the vendor directly at the collection center — no amount is
+                    collected at the clinic, and the booking&apos;s bill is marked settled.
                   </p>
                 )}
 

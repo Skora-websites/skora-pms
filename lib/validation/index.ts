@@ -38,6 +38,14 @@ const phone = () =>
     .optional()
     .or(z.literal(""));
 
+/** A valid, REQUIRED phone number (international format). */
+const requiredPhone = () =>
+  z
+    .string()
+    .trim()
+    .min(1, "Phone number is required")
+    .regex(/^\+?[\d\s\-().]{7,20}$/, "Enter a valid phone number");
+
 /** A URL-safe slug (alphanumeric, hyphens, underscores). */
 const slug = () =>
   z
@@ -54,6 +62,25 @@ export const contactSchema = z.object({
   phone: phone(),
   clinic: z.string().trim().max(255, "Clinic must be at most 255 characters").optional(),
   message: nonEmpty("Message").max(2000, "Message must be at most 2000 characters"),
+});
+
+/** Public "Register My Business" form (owner audit §4). Required fields are
+ *  marked with asterisks in the UI and enforced here server-side. */
+export const businessRegistrationSchema = z.object({
+  ownerName: nonEmpty("Owner name").max(100, "Owner name must be at most 100 characters"),
+  ownerEmail: email(),
+  ownerPhone: requiredPhone(),
+  businessName: nonEmpty("Business name").max(255, "Business name must be at most 255 characters"),
+  clinicName: nonEmpty("Clinic name").max(255, "Clinic name must be at most 255 characters"),
+  clinicAddress: nonEmpty("Clinic address").max(500, "Clinic address must be at most 500 characters"),
+  clinicPhone: requiredPhone(),
+  doctorsCount: z.coerce
+    .number()
+    .int("Number of doctors must be a whole number")
+    .min(1, "Number of doctors must be at least 1")
+    .max(500, "Number of doctors must be at most 500")
+    .optional(),
+  message: z.string().trim().max(2000, "Message must be at most 2000 characters").optional(),
 });
 
 /** Login form. */

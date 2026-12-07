@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useActionState } from "react";
+import { useActionState } from "react";
 import { PlusCircle } from "lucide-react";
 import { createTransaction } from "../actions";
 
@@ -8,68 +8,44 @@ type Category = { id: number; name: string };
 
 const initialState = { error: null as string | null };
 
-export function TransactionForm({
-  incomeTypes,
-  expenseTypes,
-}: {
-  incomeTypes: Category[];
-  expenseTypes: Category[];
-}) {
+/**
+ * Expense entry form (billing audit §7.2) — the ledger module is now
+ * Expenses-only. The old Income/Expense toggle and income-category select are
+ * gone; every entry is written as an expense (type = 2).
+ */
+export function TransactionForm({ expenseTypes }: { expenseTypes: Category[] }) {
   const [state, formAction, pending] = useActionState(createTransaction, initialState);
-  const [type, setType] = useState<"1" | "2">("1");
-
-  const categories = type === "1" ? incomeTypes : expenseTypes;
   const today = new Date().toLocaleDateString("en-CA");
 
   return (
     <div className="card h-fit p-7">
-      <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Add entry</h2>
+      <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Add expense</h2>
       <form action={formAction} className="mt-5 space-y-5">
-        <div>
-          <label className="label">Type</label>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => setType("1")}
-              className={`rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
-                type === "1"
-                  ? "border-accent-500 bg-accent-50 text-accent-800"
-                  : "border-slate-200 text-slate-500 hover:border-slate-300"
-              }`}
-            >
-              Income
-            </button>
-            <button
-              type="button"
-              onClick={() => setType("2")}
-              className={`rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
-                type === "2"
-                  ? "border-rose-400 bg-rose-50 text-rose-700"
-                  : "border-slate-200 text-slate-500 hover:border-slate-300"
-              }`}
-            >
-              Expense
-            </button>
-          </div>
-          <input type="hidden" name="type" value={type} />
-        </div>
+        {/* Expenses only — the type is fixed at 2 (expense). */}
+        <input type="hidden" name="type" value="2" />
 
         <div>
-          <label htmlFor="amount" className="label">Amount (₹)</label>
+          <label htmlFor="amount" className="label">
+            Amount (₹) <span aria-hidden="true" className="text-red-500">*</span>
+          </label>
           <input id="amount" name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00" className="input" />
         </div>
 
         <div>
-          <label htmlFor="date" className="label">Date</label>
+          <label htmlFor="date" className="label">
+            Date <span aria-hidden="true" className="text-red-500">*</span>
+          </label>
           <input id="date" name="date" type="date" required defaultValue={today} className="input" />
         </div>
 
-        {categories.length > 0 && (
+        {expenseTypes.length > 0 && (
           <div>
-            <label htmlFor="category" className="label">Category</label>
-            <select id="category" name={type === "1" ? "income_type_id" : "expense_type_id"} className="input" defaultValue="">
+            <label htmlFor="category" className="label">
+              Category <span aria-hidden="true" className="text-red-500">*</span>
+            </label>
+            <select id="category" name="expense_type_id" className="input" defaultValue="" required>
               <option value="" disabled>Select category…</option>
-              {categories.map((c) => (
+              {expenseTypes.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
@@ -78,12 +54,12 @@ export function TransactionForm({
 
         <div>
           <label htmlFor="description" className="label">Description</label>
-          <input id="description" name="description" placeholder="What is this for?" className="input" />
+          <input id="description" name="description" placeholder="What was this expense for?" className="input" />
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="payment_method" className="label">Payment method</label>
+            <label htmlFor="payment_method" className="label">Paid via</label>
             <select id="payment_method" name="payment_method" className="input" defaultValue="">
               <option value="" disabled>Select...</option>
               <option value="cash">Cash</option>
@@ -99,7 +75,7 @@ export function TransactionForm({
         </div>
 
         <div>
-          <label htmlFor="file" className="label">Attachment (optional)</label>
+          <label htmlFor="file" className="label">Receipt (optional)</label>
           <input
             id="file"
             name="file"
@@ -116,7 +92,7 @@ export function TransactionForm({
 
         <button type="submit" disabled={pending} className="btn-primary w-full !rounded-xl !py-3.5">
           <PlusCircle className="h-4 w-4" />
-          {pending ? "Saving…" : "Add entry"}
+          {pending ? "Saving…" : "Add expense"}
         </button>
       </form>
     </div>

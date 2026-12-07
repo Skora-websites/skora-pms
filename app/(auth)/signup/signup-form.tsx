@@ -1,12 +1,16 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import { UserPlus, Stethoscope, User } from "lucide-react";
 import { signupAction } from "./actions";
 import { sendSignupOtp } from "./otp-actions";
 
 const initialState = { error: null as string | null };
+
+/** Cooldown between OTP sends (auth audit §1.2) — pairs with the server-side
+ *  rate limit so a user cannot hammer the send endpoint. */
+const RESEND_COOLDOWN_SECONDS = 60;
 
 export function SignupForm() {
   const [state, formAction, pending] = useActionState(signupAction, initialState);
@@ -14,27 +18,47 @@ export function SignupForm() {
   const [otpSending, startOtpSend] = useTransition();
   const [otpSent, setOtpSent] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
+  const [otpError, setOtpError] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+
+  // Tick the resend cooldown down once per second.
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [resendIn]);
 
   function handleSendOtp() {
     const email = (document.getElementById("email") as HTMLInputElement | null)?.value ?? "";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setOtpMessage("Enter a valid email address first.");
+      setOtpError(true);
       return;
     }
+    if (resendIn > 0) return;
     setOtpMessage(null);
+    setOtpError(false);
     startOtpSend(async () => {
       const fd = new FormData();
       fd.set("email", email);
       const res = await sendSignupOtp(initialState, fd);
-      if (res.error) setOtpMessage(res.error);
-      else {
-        setOtpSent(true);
-        setOtpMessage(
-          res.devOtp
-            ? `OTP sent! (Dev mode — your OTP is ${res.devOtp})`
-            : "OTP sent! Check your email."
-        );
+      if (res.error) {
+        // Delivery failures surface here (auth audit §1.1) — never a silent
+        // "OTP sent" when nothing left the server.
+        setOtpMessage(res.error);
+        setOtpError(true);
+        return;
       }
+      setOtpSent(true);
+      setResendIn(RESEND_COOLDOWN_SECONDS);
+      setOtpError(false);
+      setOtpMessage(
+        res.devOtp
+          ? `OTP sent! (Dev mode — your OTP is ${res.devOtp})`
+          : otpSent
+            ? "A fresh OTP has been sent — the previous code is no longer valid."
+            : "OTP sent! Check your email inbox."
+      );
     });
   }
 
@@ -132,15 +156,31 @@ export function SignupForm() {
           <button
             type="button"
             onClick={handleSendOtp}
-            disabled={otpSending || otpSent}
+            disabled={otpSending || resendIn > 0}
             className="btn-secondary shrink-0 !py-2.5 text-xs disabled:opacity-50"
           >
-            {otpSending ? "Sending…" : otpSent ? "OTP sent ✓" : "Send OTP"}
+            {otpSending
+              ? "Sending…"
+              : resendIn > 0
+                ? `Resend OTP in ${resendIn}s`
+                : otpSent
+                  ? "Resend OTP"
+                  : "Send OTP"}
           </button>
         </div>
-        {otpMessage && <p className="mt-2 text-xs text-brand-800">{otpMessage}</p>}
+        {otpMessage && (
+          <p
+            className={`mt-2 text-xs ${
+              otpError ? "text-red-700" : "text-brand-800"
+            }`}
+            role={otpError ? "alert" : "status"}
+          >
+            {otpMessage}
+          </p>
+        )}
         <p className="mt-1 text-xs text-slate-400">
-          We&apos;ll send a 6-digit code to verify your email address.
+          We&apos;ll send a 6-digit code to verify your email address. Didn&apos;t get it? Use
+          &ldquo;Resend OTP&rdquo; — it invalidates the previous code.
         </p>
       </div>
       <div>

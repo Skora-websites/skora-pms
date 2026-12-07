@@ -7,6 +7,7 @@ import { getBusinessScope } from "@/lib/auth/scope";
 import { getSupportTickets } from "@/lib/queries/doctor";
 import { PageHeader, EmptyState, StatusBadge } from "@/components/ui/dashboard-ui";
 import { timeAgo } from "@/lib/utils";
+import { AdminNewTicketForm } from "./new-ticket";
 
 export const metadata: Metadata = { title: "Support · Business" };
 
@@ -37,18 +38,23 @@ export default async function AdminSupportPage() {
     <div>
       <PageHeader
         title="Support"
-        subtitle="Support tickets raised by you and your practice doctors"
+        subtitle="Raise a ticket and track tickets raised by you and your practice doctors"
       />
 
-      <div className="space-y-4">
-        {tickets.length === 0 ? (
-          <EmptyState
-            icon={Headset}
-            title="No support tickets"
-            description="Tickets from your account and your doctors' accounts will appear here."
-          />
-        ) : (
-          tickets.map((t) => (
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[380px_1fr]">
+        <div className="min-w-0">
+          <AdminNewTicketForm />
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          {tickets.length === 0 ? (
+            <EmptyState
+              icon={Headset}
+              title="No support tickets"
+              description="Tickets you raise here — and ones from your doctors' accounts — will appear here."
+            />
+          ) : (
+            tickets.map((t) => (
             <div key={t.id} className="card overflow-hidden">
               <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4">
                 <div>
@@ -85,6 +91,7 @@ export default async function AdminSupportPage() {
             </div>
           ))
         )}
+        </div>
       </div>
     </div>
   );

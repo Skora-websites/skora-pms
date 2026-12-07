@@ -8,11 +8,10 @@ export const runtime = "nodejs";
 /**
  * GET /api/mobile/doctor/consultations — the consultation records list.
  *
- * Doctor-only area: `/doctor/consultations` is in `DOCTOR_ONLY_PATHS`
- * (lib/auth/permissions.ts:58), so a receptionist never reaches it whatever
- * module permissions they hold. That boundary is enforced here with the
- * existing `requireApiDoctorOnly` guard — it is a product boundary the
- * layout applies by bouncing the receptionist to `/receptionist`.
+ * The WEB panel opened up: /doctor/consultations is no longer in
+ * DOCTOR_ONLY_PATHS (nav audit §1.3), so receptionists browse it under
+ * /receptionist/*. This mobile endpoint stays doctor-only (requireDoctorActor)
+ * because the mobile app is the doctor app — it has no receptionist surface.
  *
  * Wraps `getConsultations` (lib/queries/doctor.ts:629) with the same scope
  * and `?page=` handling as `app/doctor/consultations/page.tsx:25`.

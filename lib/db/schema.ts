@@ -69,6 +69,10 @@ export const users = mysqlTable(
     latitude: decimal("latitude", { precision: 10, scale: 7 }),
     longitude: decimal("longitude", { precision: 10, scale: 7 }),
     status: varchar("status", { length: 255 }).notNull().default("active"),
+    /** Business Owner who also practices as a doctor (registration flag,
+        migration 0041). Grants the Doctor role + clinical-core permissions and
+        includes the owner in doctor dropdowns/rosters for their clinics. */
+    isAlsoDoctor: boolean("is_also_doctor").default(false),
     onDuty: boolean("on_duty").default(false),
     clinicOnDuty: boolean("clinic_on_duty").default(false),
     homeVisitOnDuty: boolean("home_visit_on_duty").default(false),
@@ -791,7 +795,7 @@ export const billings = mysqlTable(
     totalAmount: decimal("total_amount", { precision: 12, scale: 2 }).notNull(),
     receivedAmount: decimal("received_amount", { precision: 12, scale: 2 }).default("0"),
     pendingAmount: decimal("pending_amount", { precision: 12, scale: 2 }).default("0"),
-    paymentMethod: mysqlEnum("payment_method", ["upi", "cash", "card", "netbanking", "credit"]),
+    paymentMethod: mysqlEnum("payment_method", ["upi", "cash", "card", "netbanking", "credit", "vendor"]),
     paymentDetails: json("payment_details"),
     status: mysqlEnum("status", ["pending", "partial", "paid", "refunded"]).default("pending"),
     notes: text("notes"),
@@ -1751,6 +1755,31 @@ export const leads = mysqlTable("leads", {
   phone: varchar("phone", { length: 20 }),
   clinic: varchar("clinic", { length: 255 }),
   message: text("message").notNull(),
+  createdAt: timestamp("created_at"),
+  updatedAt: timestamp("updated_at"),
+});
+
+// Business registration requests (public "Register My Business" form).
+// Self-serve applications from business owners who did not come through the
+// Super Admin onboarding — a Super Admin reviews the queue and approves the
+// request, which mints the real business + owner (createBusinessOwner). The
+// open internet can never mint an owner account directly (the same boundary
+// the Super Admin-only onboarding enforces).
+export const businessRegistrations = mysqlTable("business_registrations", {
+  id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+  ownerName: varchar("owner_name", { length: 100 }).notNull(),
+  ownerEmail: varchar("owner_email", { length: 255 }).notNull(),
+  ownerPhone: varchar("owner_phone", { length: 20 }),
+  businessName: varchar("business_name", { length: 255 }).notNull(),
+  clinicName: varchar("clinic_name", { length: 255 }).notNull(),
+  clinicAddress: varchar("clinic_address", { length: 500 }).notNull(),
+  clinicPhone: varchar("clinic_phone", { length: 20 }).notNull(),
+  doctorsCount: int("doctors_count"),
+  message: text("message"),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"])
+    .default("pending")
+    .notNull(),
+  reviewedAt: timestamp("reviewed_at"),
   createdAt: timestamp("created_at"),
   updatedAt: timestamp("updated_at"),
 });

@@ -94,14 +94,33 @@ function smtpCommand(
   });
 }
 
-export async function sendMail(opts: {
+export type MailSendResult = {
+  ok: boolean;
+  /** "not_configured" — no SMTP row; "send_failed" — SMTP error (details logged);
+   *  "ok" — accepted by the server. */
+  reason: "ok" | "not_configured" | "send_failed";
+  error: string | null;
+};
+
+/**
+ * Like sendMail, but reports WHY a send failed so critical flows (OTP
+ * verification) can show the user a real error instead of a silent
+ * fire-and-forget failure (auth audit: OTP emails were silently dropped when
+ * SMTP was unconfigured/misconfigured).
+ */
+export async function sendMailDetailed(opts: {
   to: string | string[];
   subject: string;
   text: string;
   html?: string;
-}): Promise<boolean> {
+}): Promise<MailSendResult> {
   const config = await loadSmtpConfig();
-  if (!config) return false;
+  if (!config) {
+    console.error(
+      "[mail] send skipped — SMTP is not configured. Configure it under Super Admin → Email Setup."
+    );
+    return { ok: false, reason: "not_configured", error: "Email sending is not configured." };
+  }
 
   const toList = (Array.isArray(opts.to) ? opts.to : [opts.to]).map((to) =>
     assertHeaderSafe(to, "recipient")
@@ -113,6 +132,12 @@ export async function sendMail(opts: {
   const socket: net.Socket = config.secure
     ? tls.connect({ host: config.host, port: config.port })
     : net.connect({ host: config.host, port: config.port });
+
+  // Fail fast on a hung/unreachable SMTP server instead of stalling the
+  // caller (an OTP request must not wait on a dead relay). destroy(err)
+  // surfaces as 'error' on every pending promise below.
+  socket.setTimeout(20_000);
+  socket.once("timeout", () => socket.destroy(new Error("SMTP connection timed out")));
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -162,12 +187,28 @@ export async function sendMail(opts: {
 
     await smtpCommand(active, "QUIT", "221");
     active.end();
-    return true;
+    return { ok: true, reason: "ok", error: null };
   } catch (err) {
     socket.destroy();
-    console.error("[mail] send failed:", err instanceof Error ? err.message : err);
-    return false;
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[mail] send failed:", message);
+    return { ok: false, reason: "send_failed", error: message };
   }
+}
+
+/**
+ * Fire-and-forget sender for non-critical mail (notifications, receipts).
+ * Failures are logged server-side and reported as `false`; callers that need
+ * the REASON (e.g. OTP delivery) use sendMailDetailed instead.
+ */
+export async function sendMail(opts: {
+  to: string | string[];
+  subject: string;
+  text: string;
+  html?: string;
+}): Promise<boolean> {
+  const result = await sendMailDetailed(opts);
+  return result.ok;
 }
 
 /**

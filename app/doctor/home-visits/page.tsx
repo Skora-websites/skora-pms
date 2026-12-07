@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MapPin, ClipboardList, Home, Phone, CalendarDays } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getHomeVisits, resolvePracticeDoctorId } from "@/lib/queries/doctor";
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { PageHeader, StatusBadge, EmptyState } from "@/components/ui/dashboard-ui";
@@ -18,6 +19,8 @@ function mapsUrl(city: string | null, state: string | null) {
 export default async function HomeVisitsPage() {
   const user = await requireRole(["doctor", "receptionist"]);
   const isReceptionist = user.role === "receptionist";
+  // Booking UI follows the "appointments-create" gate (roles/permissions audit §2.3).
+  const canBook = await canBookAppointments(user);
   const doctorId = resolvePracticeDoctorId(user);
   // Owner doctors + receptionists see the practice's home visits; a member
   // doctor sees strictly their own.
@@ -29,12 +32,12 @@ export default async function HomeVisitsPage() {
         title="Home Visits"
         subtitle={`Scheduled home-visit appointments for your practice`}
         action={
-          user.role === "doctor" ? undefined : (
+          canBook ? (
             <Link href="/doctor/appointments/book" className="btn-primary">
               <Home className="h-4 w-4" />
               Book a home visit
             </Link>
-          )
+          ) : undefined
         }
       />
 
@@ -44,9 +47,9 @@ export default async function HomeVisitsPage() {
           title="No home visits scheduled"
           description="When you book appointments with 'Home Visit' as the case type, they appear here with patient details and map directions."
           action={
-            user.role === "doctor"
-              ? undefined
-              : { href: "/doctor/appointments/book", label: "Book first home visit" }
+            canBook
+              ? { href: "/doctor/appointments/book", label: "Book first home visit" }
+              : undefined
           }
         />
       ) : (

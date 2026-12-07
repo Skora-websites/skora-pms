@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireAdminTier } from "@/lib/auth/guard";
+import { hasPermission } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getAppointmentInPractice, getDoctorPatients } from "@/lib/queries/doctor";
 import { PageHeader } from "@/components/ui/dashboard-ui";
@@ -14,7 +15,14 @@ export default async function AdminEditAppointmentPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireAdminTier("/admin/appointments");
+  const { user, viewerRole } = await requireAdminTier("/admin/appointments");
+  // Editing is gated on the same "appointments-edit" action the save enforces
+  // (roles/permissions audit §2.3). Owners bypass module permissions; a
+  // manager without the edit action is bounced, matching the hidden row
+  // button — direct URL access must not succeed where the UI is hidden.
+  if (viewerRole === "manager" && !(await hasPermission(user.id, "appointments-edit"))) {
+    redirect("/admin/appointments");
+  }
   const scope = await getBusinessScope();
   const { id } = await params;
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
+import { hasPermission } from "@/lib/auth/user";
 import {
   getAppointmentById,
   getAppointmentInPractice,
@@ -35,6 +36,12 @@ export default async function EditAppointmentPage({
   params: Promise<{ id: string }>;
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
+  // Editing is gated on the same "appointments-edit" action the save enforces
+  // (roles/permissions audit §2.3 — direct URL blocked, matching the hidden
+  // row button). Owners don't browse this shell.
+  if (!(await hasPermission(user.id, "appointments-edit"))) {
+    redirect(user.role === "receptionist" ? "/receptionist/appointments" : "/doctor/appointments");
+  }
   const doctorId = resolvePracticeDoctorId(user);
   const isReceptionist = isPracticeWideUser(user.role);
   const { id } = await params;

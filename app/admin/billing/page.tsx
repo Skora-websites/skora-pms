@@ -9,7 +9,7 @@ import { BillingTypesManager } from "@/app/doctor/billing/billing-types-manager"
 import { formatINR } from "@/lib/utils";
 import { ReceiptText } from "lucide-react";
 
-export const metadata: Metadata = { title: "Billing · Business" };
+export const metadata: Metadata = { title: "Patient Billing · Business" };
 
 /**
  * Admin-tier billing: full bill CRUD (create / edit / collect credit /
@@ -44,7 +44,7 @@ export default async function AdminBillingPage() {
   return (
     <div>
       <PageHeader
-        title="Billing"
+        title="Patient Billing"
         subtitle={`${bills.length} bill${bills.length === 1 ? "" : "s"} across your business`}
       />
 

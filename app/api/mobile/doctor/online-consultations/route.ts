@@ -7,10 +7,11 @@ export const runtime = "nodejs";
 /**
  * GET /api/mobile/doctor/online-consultations — the practice's online visits.
  *
- * Doctor-only area: `/doctor/online-consultations` is in `DOCTOR_ONLY_PATHS`
- * (lib/auth/permissions.ts:58), so a receptionist is refused server-side
- * through the existing `requireApiDoctorOnly` guard rather than merely hidden
- * in the app (FR-038).
+ * The WEB panel opened up: /doctor/online-consultations is no longer in
+ * DOCTOR_ONLY_PATHS (nav audit §1.3), so receptionists browse it under
+ * /receptionist/*. This mobile endpoint stays doctor-only (requireDoctorActor)
+ * because the mobile app is the doctor app — it has no receptionist surface
+ * (FR-038's server-side refusal applies to the mobile surface only).
  *
  * Wraps `getPracticeOnlineConsultations` (lib/queries/doctor.ts:174) with the
  * same `status` filter and `?page=` handling as

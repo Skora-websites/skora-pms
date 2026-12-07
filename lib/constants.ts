@@ -2,7 +2,18 @@
 
 export const GENDERS = ["Male", "Female", "Other"] as const;
 
-export const BLOOD_GROUPS = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"] as const;
+export const BLOOD_GROUPS = [
+  "A+",
+  "A-",
+  "B+",
+  "B-",
+  "AB+",
+  "AB-",
+  "O+",
+  "O-",
+  "Unknown",
+  "Other",
+] as const;
 export type BloodGroup = (typeof BLOOD_GROUPS)[number];
 export const isBloodGroup = (x: string): x is BloodGroup =>
   (BLOOD_GROUPS as readonly string[]).includes(x);

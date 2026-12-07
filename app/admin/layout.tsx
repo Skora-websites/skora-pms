@@ -69,20 +69,26 @@ export default async function AdminLayout({
     { perm: "clinics", label: "Clinics", href: "/admin/clinics", icon: "building-2", section: "Business", ownerOnly: true },
     { perm: "managers", label: "Managers", href: "/admin/managers", icon: "user-cog", section: "Business", ownerOnly: true },
     { perm: "business-settings", label: "Business Settings", href: "/admin/settings", icon: "settings", section: "Business", ownerOnly: true },
+    // Clinic Staff lives in the Business group (nav audit §1.1) — still not
+    // ownerOnly, so a manager holding roles-permissions sees it too.
+    { perm: "roles-permissions", label: "Clinic Staff", href: "/admin/staff", icon: "users", section: "Business" },
     { perm: "schedule", label: "Schedule", href: "/admin/schedule", icon: "calendar-clock", section: "Clinic operations" },
     { perm: "registrations", label: "Registrations", href: "/admin/patients", icon: "user-plus", section: "Clinic operations" },
     { perm: "appointments", label: "Appointments", href: "/admin/appointments", icon: "calendar-days", section: "Clinic operations" },
     { perm: "follow-up", label: "Follow Ups", href: "/admin/follow-ups", icon: "phone-call", section: "Clinic operations" },
     { perm: "test-booking", label: "Test Bookings", href: "/admin/test-bookings", icon: "test-tube", section: "Clinic operations" },
-    { perm: "billing", label: "Billing", href: "/admin/billing", icon: "calculator", section: "Finance" },
-    { perm: "income-expense", label: "Income & Expense", href: "/admin/income-expense", icon: "wallet", section: "Finance" },
-    { perm: "home-visit", label: "Home Visits", href: "/admin/home-visits", icon: "home", section: "Clinic operations" },
-    { perm: "consultations", label: "Consultations", href: "/admin/consultations", icon: "stethoscope", section: "Clinic operations" },
-    { perm: "online-consultations", label: "Online Consultations", href: "/admin/online-consultations", icon: "video", section: "Clinic operations" },
-    { perm: "shop", label: "Shop", href: "/admin/shop", icon: "shopping-cart", section: "Clinic operations" },
+    { perm: "income-expense", label: "Expenses", href: "/admin/income-expense", icon: "wallet", section: "Finance" },
+    { perm: "billing", label: "Patient Billing", href: "/admin/billing", icon: "calculator", section: "Finance" },
+    // The Finance block splits the appointment-facing modules away from the
+    // first "Clinic operations" run, which previously rendered the same
+    // caption twice (nav audit §1.2). This second group is the
+    // appointment-facing one, so it carries its own caption.
+    { perm: "home-visit", label: "Home Visits", href: "/admin/home-visits", icon: "home", section: "Upcoming Appointments" },
+    { perm: "consultations", label: "Consultations", href: "/admin/consultations", icon: "stethoscope", section: "Upcoming Appointments" },
+    { perm: "online-consultations", label: "Online Consultations", href: "/admin/online-consultations", icon: "video", section: "Upcoming Appointments" },
+    { perm: "shop", label: "Shop", href: "/admin/shop", icon: "shopping-cart", section: "Upcoming Appointments" },
     { perm: "chat", label: "Chat", href: "/admin/chat", icon: "messages-square", section: "General" },
     { perm: "support", label: "Support", href: "/admin/support", icon: "headset", section: "General" },
-    { perm: "roles-permissions", label: "Clinic Staff", href: "/admin/staff", icon: "users", section: "Administration" },
   ];
 
   const navItems: NavItem[] = NAV_BY_PERM.filter((n) => {

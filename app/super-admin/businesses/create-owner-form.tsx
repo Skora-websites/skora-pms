@@ -15,6 +15,9 @@ export function CreateOwnerForm() {
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [pending, startTransition] = useTransition();
+  // Owner audit §3.2: "Is also a Doctor" — reveals the optional doctor
+  // profile fields and tells the action to attach the Doctor persona.
+  const [alsoDoctor, setAlsoDoctor] = useState(false);
 
   return (
     <form
@@ -69,6 +72,48 @@ export function CreateOwnerForm() {
             />
           </label>
         </div>
+
+        {/* Owner audit §3.2: "Is also a Doctor" — saved to
+            users.is_also_doctor; grants the Doctor role + clinical-core
+            permissions and makes the owner selectable as a doctor at their
+            own clinic. */}
+        <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+          <input
+            type="checkbox"
+            name="owner_is_doctor"
+            checked={alsoDoctor}
+            onChange={(e) => setAlsoDoctor(e.target.checked)}
+            className="mt-0.5 h-4 w-4 accent-brand-700"
+          />
+          <span>
+            <span className="block text-xs font-semibold text-ink">Is also a Doctor</span>
+            <span className="block text-[11px] text-slate-500">
+              This owner personally sees patients at their clinic. Grants the Doctor
+              role and lists them in doctor dropdowns for booking.
+            </span>
+          </span>
+        </label>
+
+        {alsoDoctor && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Specialization (optional)</span>
+              <input
+                name="owner_specialization"
+                className="input mt-1"
+                placeholder="e.g. Cardiology"
+              />
+            </label>
+            <label className="block">
+              <span className="text-xs font-medium text-slate-600">Qualification (optional)</span>
+              <input
+                name="owner_qualification"
+                className="input mt-1"
+                placeholder="e.g. MBBS, MD"
+              />
+            </label>
+          </div>
+        )}
       </fieldset>
 
       <fieldset className="space-y-4">

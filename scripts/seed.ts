@@ -219,8 +219,10 @@ async function main() {
     for (const v of values) grantedKeys.add(`${roleId}:${v.permissionId}`);
   }
   // Accountant: finance read/print only. Receptionist panel: dashboard +
-  // Schedule, Registration, Appointment, Test, Follow-up only
-  // (drizzle/0005_receptionist_scope.sql).
+  // Schedule, Registration, Appointment, Test, Follow-up, plus the
+  // appointment-facing Home Visit and Shop modules (nav audit §1.3 — the
+  // Upcoming Appointments group; Consultations/Online Consultations stay
+  // doctor-only via DOCTOR_ONLY_PATHS). Matches drizzle/0039 for existing DBs.
   const rolePermTemplates: [number, string[]][] = [
     [
       accountantRoleId,
@@ -235,6 +237,8 @@ async function main() {
         "appointments", "appointments-list", "appointments-create", "appointments-edit", "appointments-delete", "appointments-cancel", "appointments-complete",
         "test-booking", "test-booking-list", "test-booking-create", "test-booking-edit", "test-booking-delete",
         "follow-up", "follow-up-list", "follow-up-status-update",
+        "home-visit", "home-visit-list", "home-visit-create", "home-visit-edit", "home-visit-delete",
+        "shop", "shop-view",
       ],
     ],
   ];

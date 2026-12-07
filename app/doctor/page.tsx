@@ -15,6 +15,7 @@ import {
   CreditCard,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments, getUserPermissions } from "@/lib/auth/user";
 import {
   getTodaysAppointments,
   getRecentAppointments,
@@ -35,6 +36,12 @@ import { timeGreeting, formatDate, firstName } from "@/lib/utils";
 export default async function DoctorDashboardPage() {
   const user = await requireRole(["doctor", "receptionist"]);
   const doctorId = resolvePracticeDoctorId(user);
+  // Quick-action UI follows the same gates as the pages they link to
+  // (roles/permissions audit §2.4 — no button a role cannot use).
+  const [canBook, perms] = await Promise.all([
+    canBookAppointments(user),
+    getUserPermissions(user.id),
+  ]);
   // Receptionists see the whole practice queue; doctors see their own.
   const isReceptionist = isPracticeWideUser(user.role);
   const practiceIds = isReceptionist ? await getPracticeDoctorIds(doctorId) : [];
@@ -131,7 +138,7 @@ export default async function DoctorDashboardPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          {user.role !== "doctor" ? (
+          {canBook ? (
             <>
               <Link
                 href="/doctor/patients/new"
@@ -147,20 +154,24 @@ export default async function DoctorDashboardPage() {
             </>
           ) : (
             <>
-              <Link
-                href="/doctor/schedule"
-                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand-300 hover:bg-slate-50"
-              >
-                <Clock className="h-3.5 w-3.5 text-slate-500" />
-                Schedule
-              </Link>
-              <Link
-                href="/doctor/patients"
-                className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
-              >
-                <Users className="h-3.5 w-3.5" />
-                Find Patient
-              </Link>
+              {perms.has("schedule") && (
+                <Link
+                  href="/doctor/schedule"
+                  className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-ink transition hover:border-brand-300 hover:bg-slate-50"
+                >
+                  <Clock className="h-3.5 w-3.5 text-slate-500" />
+                  Schedule
+                </Link>
+              )}
+              {perms.has("registrations") && (
+                <Link
+                  href="/doctor/patients"
+                  className="inline-flex items-center gap-2 rounded-full bg-brand-800 px-4 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-[0.98]"
+                >
+                  <Users className="h-3.5 w-3.5" />
+                  Find Patient
+                </Link>
+              )}
             </>
           )}
         </div>
@@ -274,14 +285,14 @@ export default async function DoctorDashboardPage() {
             icon={CalendarDays}
             title="No appointments yet"
             description={
-              user.role === "doctor"
-                ? "Appointments booked by reception will appear here."
-                : "Book your first appointment to see it here."
+              canBook
+                ? "Book your first appointment to see it here."
+                : "Appointments booked by reception will appear here."
             }
             action={
-              user.role === "doctor"
-                ? undefined
-                : { href: "/doctor/appointments/book", label: "Book appointment" }
+              canBook
+                ? { href: "/doctor/appointments/book", label: "Book appointment" }
+                : undefined
             }
           />
         ) : (

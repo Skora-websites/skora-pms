@@ -14,7 +14,7 @@ import { BillCards } from "./bill-cards";
 import { BillingTypesManager } from "./billing-types-manager";
 import { formatINR } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Billing · Doctor" };
+export const metadata: Metadata = { title: "Patient Billing · Doctor" };
 
 export default async function BillingPage() {
   const user = await requireRole(["doctor", "receptionist"]);
@@ -33,7 +33,7 @@ export default async function BillingPage() {
   return (
     <div>
       <PageHeader
-        title="Billing"
+        title="Patient Billing"
         subtitle="Generate bills and track payments"
       />
 

@@ -17,6 +17,8 @@ import {
   users,
 } from "@/lib/db/schema";
 import { requireWriteScope, ensureAppointmentInScope, ensurePatientInScope, isAdminTierRole, type ActionScope } from "@/lib/auth/action-scope";
+import { hashPassword } from "@/lib/auth/password";
+import { isDupKey, dupKeyConstraint } from "@/lib/db/dup";
 import { ensureClinicAccess, getClinicsOfDoctor, getReceptionistClinicIds } from "@/lib/queries/clinic";
 import { audit } from "@/lib/security/audit-log";
 import { notifyUser, wantsNotification } from "@/lib/notifications";
@@ -184,18 +186,66 @@ async function slugFromAppointmentId(appointmentId: number): Promise<string> {
 
 // ── Create ────────────────────────────────────────────────────────────────
 
+type AppointmentTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Create a Registered Patient for a walk-in booking (panel audit §6.2).
+ * Same anchoring and PAT-id retry pattern as the registrations module
+ * (app/doctor/patients/actions.ts): the patient anchors to the practice
+ * owner (referenceRoleId), gets a random PAT registration id and a random
+ * password (they can use forgot-password to claim the account). Runs inside
+ * the booking transaction so a booking failure rolls the patient back too.
+ * Returns the new patient id, or null when the id could not be generated.
+ */
+async function createWalkInPatient(
+  tx: AppointmentTx,
+  input: { name: string; phone: string | null; anchorDoctorId: number }
+): Promise<number | null> {
+  const now = new Date();
+  const password = await hashPassword(crypto.randomBytes(8).toString("base64url"));
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const registrationId = `PAT${Math.floor(1000000 + Math.random() * 9000000)}`;
+    try {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          role: "patient",
+          referenceRoleId: input.anchorDoctorId,
+          registrationId,
+          name: input.name,
+          phone: input.phone,
+          password,
+          status: "active",
+          emailVerifiedAt: now,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .$returningId();
+      return Number(created.id);
+    } catch (err) {
+      // Registration-id collision → retry with a fresh id; anything else is real.
+      if (!(attempt < 4 && isDupKey(err) && dupKeyConstraint(err) === "users_registration_id_unique")) {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
 export async function createAppointment(
   _prev: AppointmentActionResult,
   formData: FormData
 ): Promise<AppointmentActionResult> {
   const scope = await requireWriteScope("appointments-create");
   if (!scope) return { error: "You don't have permission to book appointments." };
-  // Doctors must never create appointments (product boundary): receptionists,
-  // managers and owners book on their behalf. The permission grant was
-  // revoked for the Doctor role, but this re-check keeps the rule enforced
-  // for any account still holding it via direct grants or a custom role.
-  if (scope.callerRole === "doctor") {
-    return { error: "Doctors cannot book appointments. Ask reception to schedule it." };
+  // Booking is a front-desk flow: doctors and the Business Owner never create
+  // appointments — receptionists, managers and other clinic-operations roles
+  // book on their behalf (roles/permissions audit §2). The permission grants
+  // are revoked for the Doctor role and the owner tier bypasses module
+  // permissions, so this re-check keeps the rule enforced for any account
+  // still holding the grant via direct grants or a custom role.
+  if (scope.callerRole === "doctor" || scope.callerRole === "admin") {
+    return { error: "Doctors and business owners cannot book appointments. Ask reception or a clinic manager to schedule it." };
   }
   const now = new Date();
 
@@ -275,6 +325,7 @@ export async function createAppointment(
   }
 
   let patientId: number | null = null;
+  let createdWalkInPatient = false;
   if (patientIdRaw) {
     patientId = Number(patientIdRaw);
     if (!Number.isInteger(patientId) || patientId <= 0) return { error: "Invalid patient." };
@@ -318,6 +369,23 @@ export async function createAppointment(
   try {
     appointmentId = await db.transaction(async (tx) => {
     await tx.select({ id: users.id }).from(users).where(eq(users.id, effectiveDoctorId)).for("update");
+
+    // Walk-in patients become Registered Patients (panel audit §6.2): a name
+    // typed into the booking form previously existed ONLY as free text on
+    // the appointment row, so the patient never appeared in the Registered
+    // Patients list. Create the patient record here — same anchoring as the
+    // registrations module (referenceRoleId = practice owner) — and link it
+    // to the appointment. patientString is kept for the booking trail.
+    if (!patientId && patientString) {
+      patientId = await createWalkInPatient(tx, {
+        name: patientString,
+        phone: mobileNumber,
+        anchorDoctorId: scope.anchorDoctorId,
+      });
+      if (patientId === null) throw new Error("WALKIN_FAILED");
+      createdWalkInPatient = true;
+    }
+
     const conflict = await findTimeConflict(effectiveDoctorId, date, time);
     if (conflict) throw new Error(`Time slot ${time} is already booked.`);
     const dup = await findDuplicateBooking({ patientId, patientString, mobileNumber, date, time });
@@ -376,6 +444,9 @@ export async function createAppointment(
     });
   } catch (err) {
     // The in-transaction conflict check threw — surface as a form error.
+    if (err instanceof Error && err.message === "WALKIN_FAILED") {
+      return { error: "Could not register the walk-in patient. Try again or use an existing patient." };
+    }
     if (err instanceof Error && (err.message.startsWith("Time slot") || err.message.startsWith("Duplicate booking"))) {
       return { error: err.message };
     }
@@ -390,6 +461,22 @@ export async function createAppointment(
     consentLink = `${base}/my-consent/${await slugFromAppointmentId(appointmentId)}`;
   }
 
+  if (createdWalkInPatient && patientId) {
+    // The walk-in patient was created inside the transaction that also
+    // inserted the appointment — but the transaction's local id is what we
+    // have; re-read the registration id for the audit trail.
+    const [createdPatient] = await db
+      .select({ registrationId: users.registrationId })
+      .from(users)
+      .where(eq(users.id, patientId));
+    void audit.patientCreated(scope.callerId, {
+      patientId,
+      registrationId: createdPatient?.registrationId ?? null,
+      name: patientString ?? null,
+      source: "walk_in_booking",
+    });
+  }
+
   void audit.appointmentCreated(scope.callerId, {
     appointmentId,
     patientId: patientId ?? null,
@@ -401,6 +488,7 @@ export async function createAppointment(
     consentType: consentType ?? null,
     consentFile: consentFilePath ? "uploaded" : null,
     consentLink,
+    walkInPatientCreated: createdWalkInPatient,
   });
 
   void notifyUser({

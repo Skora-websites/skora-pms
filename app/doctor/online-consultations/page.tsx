@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Video, MonitorSmartphone, Stethoscope } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import {
   getPracticeOnlineConsultations,
   resolvePracticeDoctorId,
@@ -20,6 +21,8 @@ export default async function OnlineConsultationsPage({
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
   const doctorId = resolvePracticeDoctorId(user);
+  // Booking UI follows the "appointments-create" gate (roles/permissions audit §2.3).
+  const canBook = await canBookAppointments(user);
   const params = await searchParams;
   const status = params.status ?? "all";
 
@@ -44,12 +47,12 @@ export default async function OnlineConsultationsPage({
         title="Online Consultations"
         subtitle="Video and online visits for your patients"
         action={
-          user.role === "doctor" ? undefined : (
+          canBook ? (
             <Link href="/doctor/appointments/book" className="btn-primary">
               <MonitorSmartphone className="h-4 w-4" />
               Book online visit
             </Link>
-          )
+          ) : undefined
         }
       />
 

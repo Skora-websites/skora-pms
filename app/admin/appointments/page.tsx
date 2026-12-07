@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarDays, CalendarPlus } from "lucide-react";
 import { requireAdminTier } from "@/lib/auth/guard";
+import { canBookAppointments, getUserPermissions } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getPracticeAppointments } from "@/lib/queries/doctor";
 import { PageHeader, StatusBadge, EmptyState, TabPills } from "@/components/ui/dashboard-ui";
@@ -25,7 +26,19 @@ export default async function AdminAppointmentsPage({
 }: {
   searchParams: Promise<{ status?: string; page?: string }>;
 }) {
-  await requireAdminTier("/admin/appointments");
+  const { user, viewerRole } = await requireAdminTier("/admin/appointments");
+  // Booking UI follows the same "appointments-create" gate as the booking
+  // page and action (roles/permissions audit §2.3) — the owner never sees it.
+  const canBook = await canBookAppointments(user);
+  // Row-action gates: owners bypass module permissions; managers need the
+  // same child perms the actions enforce (roles/permissions audit §2.4).
+  const perms = viewerRole === "owner" ? null : await getUserPermissions(user.id);
+  const apptPerms = {
+    canEdit: !perms || perms.has("appointments-edit"),
+    canComplete: !perms || perms.has("appointments-complete"),
+    canCancel: !perms || perms.has("appointments-cancel"),
+    canDelete: !perms || perms.has("appointments-delete"),
+  };
   const scope = await getBusinessScope();
   const params = await searchParams;
   const status = params.status ?? "all";
@@ -46,10 +59,12 @@ export default async function AdminAppointmentsPage({
         title="Appointments"
         subtitle={`Across ${scope.clinicIds.length} clinic${scope.clinicIds.length === 1 ? "" : "s"} · ${scope.doctorIds.length} doctor${scope.doctorIds.length === 1 ? "" : "s"}`}
         action={
-          <Link href="/admin/appointments/book" className="btn-primary">
-            <CalendarPlus className="h-4 w-4" />
-            Book appointment
-          </Link>
+          canBook ? (
+            <Link href="/admin/appointments/book" className="btn-primary">
+              <CalendarPlus className="h-4 w-4" />
+              Book appointment
+            </Link>
+          ) : undefined
         }
       />
 
@@ -60,7 +75,11 @@ export default async function AdminAppointmentsPage({
           icon={CalendarDays}
           title="No appointments found"
           description="Appointments from every clinic in your business will appear here."
-          action={{ href: "/admin/appointments/book", label: "Book appointment" }}
+          action={
+            canBook
+              ? { href: "/admin/appointments/book", label: "Book appointment" }
+              : undefined
+          }
         />
       ) : (
         <>
@@ -99,6 +118,10 @@ export default async function AdminAppointmentsPage({
                         consentFile={a.consentFile}
                         editBaseHref="/admin/appointments"
                         consultBaseHref="/admin/consultations"
+                        canEdit={apptPerms.canEdit}
+                        canComplete={apptPerms.canComplete}
+                        canCancel={apptPerms.canCancel}
+                        canDelete={apptPerms.canDelete}
                       />
                     </td>
                   </tr>

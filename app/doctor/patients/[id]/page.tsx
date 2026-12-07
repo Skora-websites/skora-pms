@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus, Phone, Mail, MapPin, Stethoscope, Pencil } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getPatientById, getPatientPhotoPath, resolvePracticeDoctorId } from "@/lib/queries/doctor";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, initials } from "@/lib/utils";
@@ -24,6 +25,8 @@ export default async function PatientDetailPage({
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
   const doctorId = resolvePracticeDoctorId(user);
+  // Booking UI follows the "appointments-create" gate (roles/permissions audit §2.3).
+  const canBook = await canBookAppointments(user);
   const { id } = await params;
   const data = await getPatientById(doctorId, Number(id));
   if (!data) notFound();
@@ -78,8 +81,8 @@ export default async function PatientDetailPage({
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Link>
               <DeletePatientButton patientId={patient.id} patientName={patient.name} />
-              {/* Booking is staff-tier only — doctors never create appointments. */}
-              {user.role !== "doctor" && (
+              {/* Booking is front-desk only — doctors and trimmed staff never see it. */}
+              {canBook && (
                 <Link href={`/doctor/appointments/book?patient=${patient.id}`} className="btn-primary !py-2 text-xs">
                   <CalendarPlus className="h-4 w-4" /> Book
                 </Link>

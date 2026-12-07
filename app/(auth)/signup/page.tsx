@@ -56,6 +56,20 @@ export default function SignupPage() {
           <p className="mt-2 text-sm text-ink-muted">
             Register as a patient to book appointments, or as a doctor to run your clinic.
           </p>
+          {/* Owner audit §4: business owners cannot self-serve an account here —
+              point them at the dedicated business registration flow. */}
+          <div className="mt-5 rounded-2xl border border-accent-500/30 bg-accent-50 p-4">
+            <p className="text-sm text-ink">
+              Own a clinic or practice?{" "}
+              <Link href="/register-business" className="font-semibold text-brand-800 underline-offset-2 hover:text-brand-600 hover:underline">
+                Register your business instead →
+              </Link>
+            </p>
+            <p className="mt-1 text-xs text-ink-muted">
+              Business accounts are reviewed and activated by our team — this form is for
+              personal patient and doctor accounts.
+            </p>
+          </div>
           <SignupForm />
           <p className="mt-8 text-center text-sm text-ink-muted">
             Already have an account?{" "}

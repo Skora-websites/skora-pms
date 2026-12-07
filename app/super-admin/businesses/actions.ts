@@ -2,22 +2,32 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { randomBytes } from "node:crypto";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   businessClinics,
+  businessRegistrations,
   businesses,
   clinicDoctors,
   doctorClinics,
+  modelHasPermissions,
+  modelHasRoles,
+  permissions,
+  roles,
   users,
 } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/user";
+import { DEFAULT_DOCTOR_MODULE_PERMS } from "@/lib/auth/server-permissions";
 import { hashPassword } from "@/lib/auth/password";
 import { requireRole } from "@/lib/auth/guard";
 import { audit } from "@/lib/security/audit-log";
+import { sendMail } from "@/lib/mail/send";
 import { slugify } from "@/lib/utils";
 
 export type BusinessActionResult = { error: string | null };
+
+const USER_MODEL = "App\\Models\\User";
 
 async function requireSuperAdmin() {
   return requireRole(["super_admin"]);
@@ -114,6 +124,14 @@ export async function createBusinessOwner(
   const clinicName = String(formData.get("clinic_name") ?? "").trim();
   const clinicAddress = String(formData.get("clinic_address") ?? "").trim();
   const clinicPhone = String(formData.get("clinic_phone") ?? "").trim();
+  // Owner audit §3.2: "Is also a Doctor" — the owner also practices at their
+  // own clinic. The flag is persisted (users.is_also_doctor), grants the
+  // system Doctor role + clinical-core permissions, and is respected by the
+  // doctor dropdowns/rosters (listScopeDoctors, getPracticeDoctors) and the
+  // super-admin businesses list badge.
+  const ownerIsDoctor = String(formData.get("owner_is_doctor") ?? "") === "on";
+  const ownerSpecialization = String(formData.get("owner_specialization") ?? "").trim() || null;
+  const ownerQualification = String(formData.get("owner_qualification") ?? "").trim() || null;
 
   if (!ownerName) return { error: "Owner name is required." };
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail)) {
@@ -147,12 +165,44 @@ export async function createBusinessOwner(
         password: await hashPassword(password),
         role: "admin",
         status: "active",
+        ...(ownerIsDoctor
+          ? {
+              isAlsoDoctor: true,
+              salutation: "Dr.",
+              specialization: ownerSpecialization,
+              qualification: ownerQualification,
+            }
+          : {}),
         emailVerifiedAt: now,
         createdAt: now,
         updatedAt: now,
       })
       .$returningId();
     const ownerId = Number(owner.id);
+
+    // Owner-doctor: attach the system Doctor role + the clinical-core module
+    // permissions in the SAME transaction (signup parity) — without them the
+    // owner's permission set carries no clinical grants at all.
+    if (ownerIsDoctor) {
+      const [systemRole] = await tx
+        .select({ id: roles.id })
+        .from(roles)
+        .where(and(eq(roles.name, "Doctor"), isNull(roles.doctorId)));
+      if (systemRole) {
+        await tx
+          .insert(modelHasRoles)
+          .values({ roleId: systemRole.id, modelId: ownerId, modelType: USER_MODEL });
+      }
+      const permRows = await tx
+        .select({ id: permissions.id })
+        .from(permissions)
+        .where(inArray(permissions.name, [...DEFAULT_DOCTOR_MODULE_PERMS]));
+      if (permRows.length > 0) {
+        await tx.insert(modelHasPermissions).values(
+          permRows.map((p) => ({ permissionId: p.id, modelType: USER_MODEL, modelId: ownerId }))
+        );
+      }
+    }
 
     const [business] = await tx
       .insert(businesses)
@@ -203,6 +253,118 @@ export async function createBusinessOwner(
     businessId: result.businessId,
     clinicId: result.clinicId,
     ownerEmail,
+    ownerIsDoctor,
+  });
+
+  revalidatePath("/super-admin/businesses");
+  return { error: null };
+}
+
+// ── Business registration queue (public "Register My Business" form) ────────
+
+/**
+ * Approve a public business-registration request (owner audit §4).
+ *
+ * Mints the business + owner through the SAME createBusinessOwner flow the
+ * manual onboarding form uses, with a generated temporary password emailed to
+ * the applicant (never displayed in the UI). The request row is marked
+ * approved so it cannot be approved twice.
+ */
+export async function approveBusinessRegistration(
+  registrationId: number
+): Promise<BusinessActionResult> {
+  const admin = await requireSuperAdmin();
+  if (!Number.isInteger(registrationId)) return { error: "Invalid registration ID." };
+
+  const [request] = await db
+    .select()
+    .from(businessRegistrations)
+    .where(eq(businessRegistrations.id, registrationId))
+    .limit(1);
+  if (!request) return { error: "Registration request not found." };
+  if (request.status !== "pending") return { error: "This request was already reviewed." };
+
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(eq(users.email, request.ownerEmail))
+    .limit(1);
+  if (existing) {
+    return { error: "A user with this email already exists — reject the request or ask the applicant for another address." };
+  }
+
+  // Temporary password: 3 base64url groups, comfortably above the 8-char floor.
+  const tempPassword = randomBytes(12).toString("base64url");
+
+  const formData = new FormData();
+  formData.set("owner_name", request.ownerName);
+  formData.set("owner_email", request.ownerEmail);
+  formData.set("owner_phone", request.ownerPhone ?? "");
+  formData.set("password", tempPassword);
+  formData.set("business_name", request.businessName);
+  formData.set("clinic_name", request.clinicName);
+  formData.set("clinic_address", request.clinicAddress);
+  formData.set("clinic_phone", request.clinicPhone);
+
+  const result = await createBusinessOwner({ error: null }, formData);
+  if (result.error) return result;
+
+  const now = new Date();
+  await db
+    .update(businessRegistrations)
+    .set({ status: "approved", reviewedAt: now, updatedAt: now })
+    .where(eq(businessRegistrations.id, registrationId));
+
+  audit.settingsUpdated(admin.id, {
+    action: "business_registration_approved",
+    registrationId,
+    businessName: request.businessName,
+  });
+
+  // Credentials email — best-effort; the applicant can always use
+  // forgot-password if the inbox never receives it.
+  void sendMail({
+    to: request.ownerEmail,
+    subject: "Your SkoraCare business is ready",
+    text:
+      `Hi ${request.ownerName},\n\n` +
+      `Your business "${request.businessName}" is approved and your SkoraCare ` +
+      `dashboard is live.\n\n` +
+      `Sign in at https://skoracares.com/login\n` +
+      `Email: ${request.ownerEmail}\n` +
+      `Temporary password: ${tempPassword}\n\n` +
+      `Please change this password after your first sign-in.\n\n— SkoraCare`,
+  }).catch(() => undefined);
+
+  revalidatePath("/super-admin/businesses");
+  return { error: null };
+}
+
+/** Reject a public business-registration request (owner audit §4). */
+export async function rejectBusinessRegistration(
+  registrationId: number
+): Promise<BusinessActionResult> {
+  const admin = await requireSuperAdmin();
+  if (!Number.isInteger(registrationId)) return { error: "Invalid registration ID." };
+
+  const [request] = await db
+    .select({ id: businessRegistrations.id, status: businessRegistrations.status, ownerEmail: businessRegistrations.ownerEmail })
+    .from(businessRegistrations)
+    .where(eq(businessRegistrations.id, registrationId))
+    .limit(1);
+  if (!request) return { error: "Registration request not found." };
+  if (request.status !== "pending") return { error: "This request was already reviewed." };
+
+  const now = new Date();
+  await db
+    .update(businessRegistrations)
+    .set({ status: "rejected", reviewedAt: now, updatedAt: now })
+    .where(eq(businessRegistrations.id, registrationId));
+
+  audit.settingsUpdated(admin.id, {
+    action: "business_registration_rejected",
+    registrationId,
+    ownerEmail: request.ownerEmail,
   });
 
   revalidatePath("/super-admin/businesses");

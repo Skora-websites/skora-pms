@@ -1,11 +1,11 @@
 "use server";
 
 import crypto from "node:crypto";
-import { and, eq, gt, lt, or } from "drizzle-orm";
+import { and, eq, gt, lt, ne, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { registrationOtps } from "@/lib/db/schema";
 import { authRateLimit } from "@/lib/security/rate-limit";
-import { sendMail } from "@/lib/mail/send";
+import { sendMailDetailed } from "@/lib/mail/send";
 
 export type OtpState = { error: string | null; sent?: boolean; devOtp?: string };
 
@@ -29,9 +29,12 @@ export async function sendSignupOtp(
     return { error: `Too many OTP requests. Try again in ${minutes} minute(s).` };
   }
 
-  // Invalidate previous unused OTPs for this email.
-  await db.update(registrationOtps).set({ used: true }).where(eq(registrationOtps.email, email));
-
+  // Invalidate previous unused OTPs for this email — BUT only after the new
+  // one is actually delivered (auth audit §1: the old code invalidated first
+  // and fired the send off into the void, so a silent SMTP failure left the
+  // user with NO working OTP at all). Failure handling:
+  //   - send fails → the new row is deleted and the previous OTP stays valid;
+  //   - send succeeds → previous unused OTPs for this email are invalidated.
   // Side-channel housekeeping (audit F-18): consumed/expired rows hold no
   // reusable secret, so they can go. Throttled so the common resend path
   // does not pay a delete on every call.
@@ -39,23 +42,47 @@ export async function sendSignupOtp(
 
   const otp = String(crypto.randomInt(100000, 1000000));
   const expiresAt = new Date(Date.now() + OTP_TTL_MIN * 60 * 1000);
-  await db.insert(registrationOtps).values({
-    email,
-    otp,
-    expiresAt,
-    used: false,
-  });
+  const [inserted] = await db
+    .insert(registrationOtps)
+    .values({
+      email,
+      otp,
+      expiresAt,
+      used: false,
+    })
+    .$returningId();
+  const newOtpRowId = Number(inserted.id);
 
-  // No SMS gateway is configured, so verification is email-based. The OTP is
-  // only echoed back with an EXPLICIT opt-in flag (audit F-15: the old
-  // NODE_ENV probe echoed the OTP whenever NODE_ENV was unset — one
-  // misconfigured deployment away from a meaningless verification gate);
-  // refused outright in production.
-  void sendMail({
+  // Await the send: the user must learn immediately when delivery fails
+  // instead of staring at an inbox that stays empty (auth audit §1).
+  const mail = await sendMailDetailed({
     to: email,
     subject: "Your SkoraCares signup OTP",
     text: `Your OTP is ${otp}. It is valid for ${OTP_TTL_MIN} minutes.`,
-  }).catch(() => undefined);
+  });
+
+  if (!mail.ok) {
+    // Roll the fresh (undelivered) OTP back so the previous one — if any —
+    // remains usable, and tell the user plainly what happened.
+    await db.delete(registrationOtps).where(eq(registrationOtps.id, newOtpRowId));
+    if (mail.reason === "not_configured") {
+      return {
+        error:
+          "Email delivery is not configured yet, so we could not send your OTP. Please contact support — the site administrator can enable it under Email Setup.",
+      };
+    }
+    return {
+      error:
+        "We could not send the OTP email right now. Please try again in a moment — if it keeps failing, contact support.",
+    };
+  }
+
+  // Delivered — now invalidate every OTHER unused OTP for this email, so a
+  // resend cleanly supersedes the previous code.
+  await db
+    .update(registrationOtps)
+    .set({ used: true })
+    .where(and(eq(registrationOtps.email, email), ne(registrationOtps.id, newOtpRowId)));
 
   const exposeDevOtp =
     process.env.EXPOSE_DEV_OTP === "true" && process.env.NODE_ENV !== "production";

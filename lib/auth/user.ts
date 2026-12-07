@@ -156,6 +156,22 @@ export async function hasPermission(userId: number, permission: string) {
 }
 
 /**
+ * Whether the caller may book appointments (roles/permissions audit §2).
+ *
+ * Booking is delegated to the front desk: receptionists, clinic managers and
+ * any other clinic-operations role holding "appointments-create". Doctors
+ * never book (clinical boundary, drizzle/0019+0030) and the Business Owner
+ * neither — booking is exactly what the owner delegates, so the owner-tier
+ * permission bypass does NOT extend to it. Use this for both the booking UI
+ * (hide every button/link) and the booking page guards (direct URL), so nav
+ * and enforcement cannot drift.
+ */
+export async function canBookAppointments(user: CurrentUser): Promise<boolean> {
+  if (user.role === "doctor" || user.role === "admin") return false;
+  return hasPermission(user.id, "appointments-create");
+}
+
+/**
  * Trial gating (audit F-03). The doctor layout's expiry check only guards
  * page renders — server actions and API routes never traverse it, so an
  * expired trial previously retained full write access. Every shared guard

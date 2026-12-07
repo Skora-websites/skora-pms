@@ -67,9 +67,9 @@ export default async function DoctorLayout({
     { perm: "registrations", label: "Registrations", href: "/doctor/patients", icon: "user-plus", section: "Clinical modules" },
     { perm: "appointments", label: "Appointments", href: "/doctor/appointments", icon: "calendar-days", section: "Clinical modules" },
     { perm: "follow-up", label: "Follow Ups", href: "/doctor/follow-ups", icon: "phone-call", section: "Clinical modules" },
-    { perm: "income-expense", label: "Income & Expense", href: "/doctor/income-expense", icon: "wallet", section: "Clinical modules" },
+    { perm: "income-expense", label: "Expenses", href: "/doctor/income-expense", icon: "wallet", section: "Clinical modules" },
     { perm: "test-booking", label: "Test Booking", href: "/doctor/test-bookings", icon: "test-tube", section: "Clinical modules" },
-    { perm: "billing", label: "Billing", href: "/doctor/billing", icon: "calculator", section: "Clinical modules" },
+    { perm: "billing", label: "Patient Billing", href: "/doctor/billing", icon: "calculator", section: "Clinical modules" },
     { perm: "dashboard", label: "Refill Requests", href: "/doctor/refills", icon: "stethoscope", section: "Clinical modules", doctorOnly: true },
     { perm: "home-visit", label: "Home Visit", href: "/doctor/home-visits", icon: "home", section: "Clinical modules" },
     { perm: "chat", label: "Chat", href: "/doctor/chat", icon: "messages-square", section: "Clinical modules" },
@@ -77,12 +77,16 @@ export default async function DoctorLayout({
     // "consultations" isn't in the permission catalog (nothing grants it),
     // so gating on it hid this entry for everyone. Route access already maps
     // /doctor/consultations to the "dashboard" module — match the nav to it.
-    { perm: "dashboard", label: "Consultations", href: "/doctor/consultations", icon: "stethoscope", section: "Clinical modules", doctorOnly: true },
-    { perm: "dashboard", label: "Online Consultations", href: "/doctor/online-consultations", icon: "video", section: "Clinical modules", doctorOnly: true },
+    // Nav audit §1.3: not doctorOnly — receptionists reach both consultation
+    // pages under /receptionist/* (Upcoming Appointments group).
+    { perm: "dashboard", label: "Consultations", href: "/doctor/consultations", icon: "stethoscope", section: "Clinical modules" },
+    { perm: "dashboard", label: "Online Consultations", href: "/doctor/online-consultations", icon: "video", section: "Clinical modules" },
     { perm: "dashboard", label: "Emergency", href: "/doctor/emergency", icon: "siren", section: "Clinical modules", doctorOnly: true },
     { perm: "support", label: "Support", href: "/doctor/support", icon: "headset", section: "General" },
-    // doctorOnly mirrors the bounce above: these pages belong to the doctor,
-    // never to the front desk (all map to the "dashboard" module).
+    // doctorOnly mirrors the bounce above: these pages are the doctor's own
+    // tools, never front-desk (all map to the "dashboard" module). The
+    // consultation pages above were deliberately NOT marked doctorOnly — see
+    // DOCTOR_ONLY_PATHS in lib/auth/permissions.ts (nav audit §1.3).
     { perm: "dashboard", label: "Consult (PDF)", href: "/doctor/consult-pdf", icon: "file-text", section: "General", doctorOnly: true },
     { perm: "dashboard", label: "Reference", href: "/doctor/reference", icon: "newspaper", section: "General", doctorOnly: true },
     { perm: "dashboard", label: "Help / FAQ", href: "/doctor/faq", icon: "help-circle", section: "General", doctorOnly: true },

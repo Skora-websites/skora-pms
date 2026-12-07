@@ -44,8 +44,12 @@ const BOOKING_TRANSITIONS: Record<string, readonly string[]> = {
   cancelled: [],
 };
 const PAYMENT_METHODS = ["upi", "cash", "card", "netbanking"] as const;
-/** "pending" = no payment collected at booking time (pay later). */
-const PAYMENT_OPTIONS = [...PAYMENT_METHODS, "pending"] as const;
+/** "pending" = no payment collected at booking time (pay later).
+ *  "vendor" = the patient pays the vendor directly at the collection center
+ *  (booking audit §5.6) — nothing is collected by the clinic and the bill is
+ *  marked settled, with no income transaction (the money never touched the
+ *  clinic). */
+const PAYMENT_OPTIONS = [...PAYMENT_METHODS, "pending", "vendor"] as const;
 
 /** Map a booking payment method to the billings.payment_method enum value. */
 function billMethodOf(method: string): string {
@@ -101,8 +105,10 @@ function buildPaymentDetails(
 ): { details: Record<string, string>; paymentDate: string | null } {
   const details: Record<string, string> = {};
   let paymentDate: string | null = null;
-  if (method === "pending") {
-    // No payment collected yet — nothing to record.
+  if (method === "pending" || method === "vendor") {
+    // "pending": no payment collected yet — nothing to record.
+    // "vendor": the patient pays the vendor directly at the collection
+    // center (booking audit §5.6) — the clinic records no payment details.
     return { details, paymentDate };
   } else if (method === "upi") {
     const upiId = String(formData.get("upi_id") ?? "").trim();
@@ -172,7 +178,13 @@ async function createBillingForBooking(args: {
 
     const now = new Date();
     const billNumber = generateBillNumber();
-    const pending = Math.max(0, args.totalAmount - args.receivedAmount);
+    // "Pay to Vendor" (booking audit §5.6): the vendor collects the full
+    // amount on the clinic's behalf, so the bill settles in full while the
+    // clinic's own received amount stays 0 (and no income transaction is
+    // recorded — the money never touched the clinic).
+    const vendorCollected = args.paymentMethod === "vendor";
+    const effectiveReceived = vendorCollected ? args.totalAmount : args.receivedAmount;
+    const pending = Math.max(0, args.totalAmount - effectiveReceived);
     const [bill] = await dbx
       .insert(billings)
       .values({
@@ -182,11 +194,11 @@ async function createBillingForBooking(args: {
         billingTypeId,
         testBookingId: args.bookingId,
         totalAmount: args.totalAmount.toFixed(2),
-        receivedAmount: args.receivedAmount.toFixed(2),
+        receivedAmount: effectiveReceived.toFixed(2),
         pendingAmount: pending.toFixed(2),
         paymentMethod: args.paymentMethod as never,
         paymentDetails: args.paymentDetails,
-        status: pending <= 0 ? "paid" : args.receivedAmount > 0 ? "partial" : "pending",
+        status: pending <= 0 ? "paid" : effectiveReceived > 0 ? "partial" : "pending",
         notes: "Automated bill from Test Booking",
         billDate: todayStr(now),
         createdAt: now,
@@ -264,7 +276,7 @@ export async function createTestBooking(
   if (!(PAYMENT_OPTIONS as readonly string[]).includes(paymentMethod)) {
     return { error: "Invalid payment method." };
   }
-  const amountNum = paymentMethod === "pending" ? 0 : Number(amount);
+  const amountNum = paymentMethod === "pending" || paymentMethod === "vendor" ? 0 : Number(amount);
   if (!Number.isFinite(amountNum) || amountNum < 0) return { error: "Invalid payment amount." };
   if (bookingDate && !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate)) return { error: "Invalid booking date." };
 
@@ -377,7 +389,7 @@ export async function updateTestBooking(
   if (!(PAYMENT_OPTIONS as readonly string[]).includes(paymentMethod)) {
     return { error: "Invalid payment method." };
   }
-  const amountNum = paymentMethod === "pending" ? 0 : Number(amount);
+  const amountNum = paymentMethod === "pending" || paymentMethod === "vendor" ? 0 : Number(amount);
   if (!Number.isFinite(amountNum) || amountNum < 0) return { error: "Invalid payment amount." };
 
   let paymentDetails: Record<string, string>;
@@ -419,16 +431,21 @@ export async function updateTestBooking(
     .where(and(eq(billings.testBookingId, bookingId), isNull(billings.deletedAt)))
     .limit(1);
   if (linkedBill) {
-    const pending = Math.max(0, totalAmount - amountNum);
+    // "Pay to Vendor" (booking audit §5.6): the vendor collects the total on
+    // the clinic's behalf — the bill settles in full while the clinic's own
+    // received amount stays 0, and any clinic income row is removed.
+    const vendorCollected = paymentMethod === "vendor";
+    const effectiveReceived = vendorCollected ? totalAmount : amountNum;
+    const pending = Math.max(0, totalAmount - effectiveReceived);
     await db
       .update(billings)
       .set({
         totalAmount: totalAmount.toFixed(2),
-        receivedAmount: amountNum.toFixed(2),
+        receivedAmount: effectiveReceived.toFixed(2),
         pendingAmount: pending.toFixed(2),
         paymentMethod: billMethodOf(paymentMethod) as never,
         paymentDetails,
-        status: pending <= 0 ? "paid" : amountNum > 0 ? "partial" : "pending",
+        status: pending <= 0 ? "paid" : effectiveReceived > 0 ? "partial" : "pending",
         updatedAt: new Date(),
       })
       .where(eq(billings.id, linkedBill.id));

@@ -54,11 +54,16 @@ export const DOCTOR_ROUTE_PERMISSIONS: { prefix: string; perm: DoctorNavPerm }[]
  * Doctor-dashboard paths receptionists must never reach, whatever module
  * permissions they hold. Used by the layout bounce and the nav filter so the
  * two can never drift apart.
+ *
+ * Nav audit §1.3: the appointment-facing consultation pages are part of the
+ * Upcoming Appointments group, so they are NO longer doctor-only — the pages
+ * were already receptionist-aware (practice-wide scope via listDoctorIdsFor)
+ * and receptionists now reach them under /receptionist/* with the module
+ * permission. Emergency dispatch and the doctor's own tools (consult PDF,
+ * reference, FAQ) stay doctor-only.
  */
 export const DOCTOR_ONLY_PATHS = [
   "/doctor/emergency",
-  "/doctor/consultations",
-  "/doctor/online-consultations",
   "/doctor/consult-pdf",
   "/doctor/reference",
   "/doctor/faq",

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getDoctorPatients, resolvePracticeDoctorId } from "@/lib/queries/doctor";
 import { getPracticeDoctors } from "@/lib/queries/clinic";
 import { PageHeader } from "@/components/ui/dashboard-ui";
@@ -14,10 +15,14 @@ export default async function BookAppointmentPage({
   searchParams: Promise<{ patient?: string }>;
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
-  // Booking is a staff-tier flow: doctors never create appointments. The
-  // /doctor/* path space is shared with /receptionist/* (proxy rewrite),
-  // so bounce only the doctor role and leave receptionists on the page.
-  if (user.role === "doctor") redirect("/doctor/appointments");
+  // Booking is a front-desk flow gated on "appointments-create": doctors never
+  // book, and a receptionist trimmed below the booking action is bounced too
+  // (roles/permissions audit §2.3 — direct URL access blocked, matching the
+  // hidden nav/buttons). The /doctor/* path space is shared with
+  // /receptionist/* (proxy rewrite), so bounce to the caller's own list.
+  if (!(await canBookAppointments(user))) {
+    redirect(user.role === "receptionist" ? "/receptionist/appointments" : "/doctor/appointments");
+  }
   // Patients are registered under the practice owner (referenceRoleId),
   // which resolvePracticeDoctorId already maps staff users to.
   const doctorId = resolvePracticeDoctorId(user);

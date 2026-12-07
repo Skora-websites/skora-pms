@@ -2,13 +2,15 @@
 
 import { useTransition } from "react";
 import {
-  Check,
+  CalendarCheck,
+  DoorOpen,
   XCircle,
   ClipboardList,
   Pencil,
   Trash2,
   CheckCircle2,
   FileText,
+  UserX,
 } from "lucide-react";
 import { updateAppointmentStatus } from "@/app/doctor/actions";
 import { cancelAppointment, completeAppointment, deleteAppointment, checkInAppointment, markNoShowAppointment } from "@/app/doctor/appointments/actions";
@@ -21,6 +23,14 @@ export function AppointmentRowActions({
   showConsultLink = true,
   editBaseHref = "/doctor/appointments",
   consultBaseHref = "/doctor/consultations",
+  // Action-button gates (roles/permissions audit §2.4): each control maps to
+  // the child permission its server action enforces, so a role never sees a
+  // button that would fail. Defaults keep the component usable without the
+  // flags (owner-tier bypass call sites).
+  canEdit = true,
+  canComplete = true,
+  canCancel = true,
+  canDelete = true,
 }: {
   appointmentId: number;
   status: string;
@@ -35,6 +45,14 @@ export function AppointmentRowActions({
    * literal /doctor path bounced owners out of their own panel (audit H7).
    */
   consultBaseHref?: string;
+  /** "appointments-edit" — gates confirm, edit, check-in and no-show. */
+  canEdit?: boolean;
+  /** "appointments-complete". */
+  canComplete?: boolean;
+  /** "appointments-cancel". */
+  canCancel?: boolean;
+  /** "appointments-delete". */
+  canDelete?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
 
@@ -70,14 +88,14 @@ export function AppointmentRowActions({
 
   return (
     <div className="flex items-center justify-end gap-1.5">
-      {status === "pending" && (
+      {canEdit && status === "pending" && (
         <button
           disabled={pending}
           onClick={() => act("confirmed")}
           title="Confirm"
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent-200 text-accent-700 transition-colors hover:bg-accent-50 disabled:opacity-50"
         >
-          <Check className="h-4 w-4" />
+          <CalendarCheck className="h-4 w-4" />
         </button>
       )}
 
@@ -109,7 +127,7 @@ export function AppointmentRowActions({
         </Link>
       )}
 
-      {status !== "cancelled" && status !== "completed" && (
+      {canEdit && status !== "cancelled" && status !== "completed" && (
         <Link
           href={`${editBaseHref}/${appointmentId}/edit`}
           title="Edit"
@@ -119,7 +137,7 @@ export function AppointmentRowActions({
         </Link>
       )}
 
-      {status !== "cancelled" && status !== "completed" && status !== "pending_consent" && (
+      {canComplete && status !== "cancelled" && status !== "completed" && status !== "pending_consent" && (
         <button
           disabled={pending}
           onClick={complete}
@@ -130,29 +148,29 @@ export function AppointmentRowActions({
         </button>
       )}
 
-      {(status === "confirmed" || status === "pending") && (
+      {canEdit && (status === "confirmed" || status === "pending") && (
         <button
           disabled={pending}
           onClick={checkIn}
           title="Check in"
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-sky-200 text-sky-700 transition-colors hover:bg-sky-50 disabled:opacity-50"
         >
-          <Check className="h-4 w-4" />
+          <DoorOpen className="h-4 w-4" />
         </button>
       )}
 
-      {status !== "cancelled" && status !== "completed" && status !== "no_show" && (
+      {canEdit && status !== "cancelled" && status !== "completed" && status !== "no_show" && (
         <button
           disabled={pending}
           onClick={noShow}
           title="Mark no-show"
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-200 text-amber-700 transition-colors hover:bg-amber-50 disabled:opacity-50"
         >
-          <XCircle className="h-4 w-4" />
+          <UserX className="h-4 w-4" />
         </button>
       )}
 
-      {status !== "cancelled" && status !== "completed" && (
+      {canCancel && status !== "cancelled" && status !== "completed" && (
         <button
           disabled={pending}
           onClick={cancel}
@@ -163,7 +181,7 @@ export function AppointmentRowActions({
         </button>
       )}
 
-      {status !== "completed" && (
+      {canDelete && status !== "completed" && (
         <button
           disabled={pending}
           onClick={remove}

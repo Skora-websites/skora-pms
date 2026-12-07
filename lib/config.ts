@@ -129,6 +129,8 @@ export const RATE_LIMIT = {
   apiGuardWindowMs: num(process.env.RATE_LIMIT_API_GUARD_WINDOW_MINUTES, 1) * 60_000,
   /** Demo requests per email per hour. */
   demo: num(process.env.RATE_LIMIT_DEMO, 5),
+  /** Public business-registration submissions per email per hour. */
+  businessRegistration: num(process.env.RATE_LIMIT_BUSINESS_REGISTRATION, 3),
   /** Chat polls per user per minute. */
   chatPoll: num(process.env.RATE_LIMIT_CHAT_POLL, 30),
   /** SOS requests per user per minute (legacy: 1). */

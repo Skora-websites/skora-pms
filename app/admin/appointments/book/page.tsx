@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { requireAdminTier } from "@/lib/auth/guard";
+import { canBookAppointments } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { listPatientOptions, listScopeDoctors } from "@/lib/queries/admin";
 import { PageHeader } from "@/components/ui/dashboard-ui";
@@ -16,7 +18,14 @@ export default async function AdminBookAppointmentPage({
 }: {
   searchParams: Promise<{ patient?: string }>;
 }) {
-  await requireAdminTier("/admin/appointments");
+  const { user } = await requireAdminTier("/admin/appointments");
+  // Booking is delegated to the front desk: the Business Owner never books
+  // (the owner tier's module-permission bypass does NOT extend to this flow)
+  // and a manager needs the "appointments-create" action grant (roles/
+  // permissions audit §2.3 — direct URL blocked, matching the hidden UI).
+  if (!(await canBookAppointments(user))) {
+    redirect("/admin/appointments");
+  }
   const scope = await getBusinessScope();
 
   // Patients across the business: owned by ANY scoped doctor via the

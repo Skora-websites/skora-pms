@@ -86,6 +86,7 @@ export function Footer() {
               {[
                 { label: "About Us", href: "/about" },
                 { label: "Contact", href: "/contact" },
+                { label: "Register My Business", href: "/register-business" },
                 { label: "Blog", href: "/blog" },
                 { label: "Book a Demo", href: "/contact#demo" },
               ].map((l) => (

@@ -32,9 +32,10 @@ const DELEGABLE_MANAGER_MODULES: readonly AdminNavPerm[] = ADMIN_ROUTE_PERMISSIO
 
 /**
  * Modules a brand-new manager starts with (role model D2: the clinic-ops core
- * plus finance). Everything else stays opt-in through the permissions editor,
- * so a new manager is useful on day one without inheriting the wider modules
- * (chat, shop, consultations, clinic staff) they may not be meant to open.
+ * plus finance, plus the Upcoming Appointments modules per nav audit §1.3).
+ * Chat and clinic staff stay opt-in through the permissions editor, so a new
+ * manager is useful on day one without inheriting the modules they may not
+ * be meant to open.
  */
 const DEFAULT_MANAGER_MODULES: readonly AdminNavPerm[] = [
   "dashboard",
@@ -45,6 +46,10 @@ const DEFAULT_MANAGER_MODULES: readonly AdminNavPerm[] = [
   "income-expense",
   "test-booking",
   "billing",
+  "home-visit",
+  "consultations",
+  "online-consultations",
+  "shop",
 ];
 
 /** `name -> true` membership index over DELEGABLE_MANAGER_MODULES. */
@@ -211,6 +216,23 @@ export async function createManager(
     ? await db.select({ id: permissions.id }).from(permissions).where(inArray(permissions.name, defaults))
     : [];
 
+  // Action children of the default modules ("appointments-create",
+  // "billing-create", …). Module parents alone would light up every nav
+  // entry and page while every write action failed server-side — the D2
+  // template is FULL clinic ops, so a new manager can actually use what
+  // they see (roles/permissions audit §2.4). The owner trims via the
+  // permissions editor, which replaces the whole direct set.
+  const defaultChildRows = defaultRows.length > 0
+    ? await db
+        .select({ id: permissions.id })
+        .from(permissions)
+        .where(inArray(
+          permissions.parentId,
+          defaultRows.map((p) => p.id)
+        ))
+    : [];
+  const defaultGrants = [...defaultRows, ...defaultChildRows];
+
   // User row + its default grants in one transaction: a crash in between would
   // otherwise leave a grant-less manager, which requireAdminTier could only
   // bounce to the public marketing site (audit L5).
@@ -230,10 +252,10 @@ export async function createManager(
       })
       .$returningId();
     const id = Number(created.id);
-    if (defaultRows.length > 0) {
+    if (defaultGrants.length > 0) {
       await tx
         .insert(modelHasPermissions)
-        .values(defaultRows.map((p) => ({ permissionId: p.id, modelType: USER_MODEL, modelId: id })));
+        .values(defaultGrants.map((p) => ({ permissionId: p.id, modelType: USER_MODEL, modelId: id })));
     }
     return id;
   });
@@ -243,6 +265,7 @@ export async function createManager(
     managerId,
     email,
     modules: defaultRows.length,
+    actionPerms: defaultChildRows.length,
   });
 
   revalidatePath("/admin/managers");

@@ -37,6 +37,9 @@ type ClinicOsProps = {
   clinicIds: number[];
   businessName: string;
   clinicCount: number;
+  /** "appointments-create" gate (roles/permissions audit §2.3) — false for
+      any caller who must not see booking entry points. */
+  canBook: boolean;
 };
 
 /**
@@ -45,7 +48,7 @@ type ClinicOsProps = {
  * recent appointments, finance trend) scoped to the manager's business
  * via getBusinessScope(). All CTAs point at /admin/* routes.
  */
-export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, clinicCount }: ClinicOsProps) {
+export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, clinicCount, canBook }: ClinicOsProps) {
   const [stats, todays, recent, financeTrend, rates] = await Promise.all([
     getPracticeStats(doctorIds),
     getPracticeTodaysAppointments(doctorIds),
@@ -89,13 +92,15 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
               <UserPlus className="h-4 w-4" />
               Add Patient
             </Link>
-            <Link
-              href="/admin/appointments/book"
-              className="btn-primary"
-            >
-              <CalendarPlus className="h-4 w-4" />
-              New Appointment
-            </Link>
+            {canBook && (
+              <Link
+                href="/admin/appointments/book"
+                className="btn-primary"
+              >
+                <CalendarPlus className="h-4 w-4" />
+                New Appointment
+              </Link>
+            )}
           </div>
         }
       />
@@ -205,10 +210,12 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
                   The schedule is clear. New bookings will appear here.
                 </p>
               </div>
-              <Link href="/admin/appointments/book" className="btn-secondary mt-5 justify-center">
-                <CalendarPlus className="h-4 w-4" />
-                Book Appointment
-              </Link>
+              {canBook && (
+                <Link href="/admin/appointments/book" className="btn-secondary mt-5 justify-center">
+                  <CalendarPlus className="h-4 w-4" />
+                  Book Appointment
+                </Link>
+              )}
             </>
           )}
         </div>
@@ -217,12 +224,14 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
         <div className="card flex flex-col p-6 md:col-span-2 xl:col-span-1">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Clinical Queue</h2>
-            <Link
-              href="/admin/appointments/book"
-              className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-3 py-1.5 text-[11px] font-semibold text-brand-800 transition hover:bg-accent-200"
-            >
-              + New
-            </Link>
+            {canBook && (
+              <Link
+                href="/admin/appointments/book"
+                className="inline-flex items-center gap-1 rounded-full bg-accent-100 px-3 py-1.5 text-[11px] font-semibold text-brand-800 transition hover:bg-accent-200"
+              >
+                + New
+              </Link>
+            )}
           </div>
           <div className="mt-2 flex-1">
             {queue.length === 0 && (
@@ -260,7 +269,11 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
               icon={CalendarDays}
               title="No appointments yet"
               description="Book the first appointment to see it here."
-              action={{ href: "/admin/appointments/book", label: "Book appointment" }}
+              action={
+                canBook
+                  ? { href: "/admin/appointments/book", label: "Book appointment" }
+                  : undefined
+              }
             />
           ) : (
             <div className="card overflow-hidden">
@@ -300,7 +313,7 @@ export async function ClinicOsDashboard({ doctorIds, clinicIds, businessName, cl
 
         {/* Finance trend chart — dark forest tracker-style card (§5.5 Widget F) */}
         <div className="relative flex flex-col overflow-hidden rounded-3xl border border-transparent bg-forest-deep p-6 text-white shadow-pop">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Income &amp; Expense</h2>
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Finance trend</h2>
           <p className="text-xs text-white/50">Last 6 months</p>
           <div className="mt-4 flex gap-2" style={{ height: 150 }}>
             {financeTrend.map((m) => (

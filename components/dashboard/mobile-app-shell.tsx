@@ -285,10 +285,10 @@ function pickPrimary(items: NavItem[], role: string): NavItem[] {
   return picked.slice(0, 4);
 }
 
-/** Shorten long labels for the tab bar (e.g. "Income & Expense" → "Income"). */
+/** Shorten long labels for the tab bar (e.g. "Patient Billing" → "Billing"). */
 function shortLabel(label: string): string {
   const map: Record<string, string> = {
-    "Income & Expense": "Income",
+    "Patient Billing": "Billing",
     "Test Booking": "Tests",
     "Home Visit": "Visits",
     "Manage Doctors": "Doctors",

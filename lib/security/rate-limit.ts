@@ -187,6 +187,9 @@ export const authRateLimit = {
   otpVerify: (email: string) => rateLimit(`otp-verify:${email}`, RATE_LIMIT.otpVerify, 10 * 60_000),
   consent: (slug: string) => rateLimit(`consent:${slug}`, RATE_LIMIT.consent, 60 * 60_000),
   demo: (email: string) => rateLimit(`demo:${email}`, RATE_LIMIT.demo, 60 * 60_000),
+  /** Public "Register My Business" submissions per email per hour. */
+  businessRegistration: (email: string) =>
+    rateLimit(`business-registration:${email}`, RATE_LIMIT.businessRegistration, 60 * 60_000),
   chatPoll: (userId: number) => rateLimit(`chat-poll:${userId}`, RATE_LIMIT.chatPoll, 60_000),
   // SOS: at most N emergency requests per minute per patient.
   emergency: (userId: number) => rateLimit(`emergency:${userId}`, RATE_LIMIT.emergency, 60_000),

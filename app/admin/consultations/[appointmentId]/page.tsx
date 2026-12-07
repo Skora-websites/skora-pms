@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requireAdminTier } from "@/lib/auth/guard";
 import { PageHeader } from "@/components/ui/dashboard-ui";
-import { Stethoscope } from "lucide-react";
 import { ConsultationDetailView } from "./consultation-detail-view";
 import { getConsultationRecordForAdmin } from "@/lib/queries/admin";
 
@@ -34,7 +33,7 @@ export default async function AdminConsultationDetailPage({
   return (
     <>
       <PageHeader
-        title={record.patientName}
+        title={record.patientName ?? "Walk-in patient"}
         subtitle={`Consultation record · ${record.consultationDate ?? "—"}`}
       />
       <ConsultationDetailView record={record} />

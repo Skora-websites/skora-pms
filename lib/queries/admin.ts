@@ -4,6 +4,7 @@ import { cache } from "react";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
+  businessRegistrations,
   clinicDoctors,
   appointments,
   consultations,
@@ -392,7 +393,9 @@ export type DoctorOptionRow = {
   qualification: string | null;
 };
 
-/** Doctors inside the business scope (booking owner dropdown). */
+/** Doctors inside the business scope (booking owner dropdown). Owner-doctors
+ *  ("Is also a Doctor", owner audit §3.2) are bookable at their own clinic
+ *  even though their account role is `admin`. */
 export const listScopeDoctors = cache(async (doctorIds: number[]): Promise<DoctorOptionRow[]> => {
   if (doctorIds.length === 0) return [];
   return db
@@ -403,7 +406,12 @@ export const listScopeDoctors = cache(async (doctorIds: number[]): Promise<Docto
       qualification: users.qualification,
     })
     .from(users)
-    .where(and(eq(users.role, "doctor"), inArray(users.id, doctorIds)))
+    .where(
+      and(
+        inArray(users.id, doctorIds),
+        or(eq(users.role, "doctor"), eq(users.isAlsoDoctor, true))
+      )
+    )
     .orderBy(asc(users.id));
 });
 
@@ -699,6 +707,8 @@ export type BusinessSummaryRow = {
   ownerName: string;
   ownerEmail: string | null;
   ownerStatus: string | null;
+  /** "Is also a Doctor" registration flag (owner audit §3.2). */
+  ownerIsDoctor: boolean | null;
   clinicCount: number;
 };
 
@@ -718,6 +728,7 @@ export const listAllBusinesses = cache(async (): Promise<BusinessSummaryRow[]> =
       ownerName: users.name,
       ownerEmail: users.email,
       ownerStatus: users.status,
+      ownerIsDoctor: users.isAlsoDoctor,
       clinicCount: sql<number>`(
         SELECT count(*) FROM ${businessClinics}
         WHERE ${businessClinics.businessId} = ${businesses.id}
@@ -728,6 +739,44 @@ export const listAllBusinesses = cache(async (): Promise<BusinessSummaryRow[]> =
     .orderBy(asc(businesses.id));
   // MySQL returns count(*) as a string for DECIMAL/INT aggregates.
   return rows.map((r) => ({ ...r, clinicCount: Number(r.clinicCount ?? 0) }));
+});
+
+/** Pending business-registration requests from the public "Register My
+ *  Business" form (owner audit §4), newest first. Super-admin review queue. */
+export type BusinessRegistrationRow = {
+  id: number;
+  ownerName: string;
+  ownerEmail: string;
+  ownerPhone: string | null;
+  businessName: string;
+  clinicName: string;
+  clinicAddress: string;
+  clinicPhone: string;
+  doctorsCount: number | null;
+  message: string | null;
+  status: "pending" | "approved" | "rejected";
+  createdAt: Date | null;
+};
+
+export const listBusinessRegistrations = cache(async (): Promise<BusinessRegistrationRow[]> => {
+  return db
+    .select({
+      id: businessRegistrations.id,
+      ownerName: businessRegistrations.ownerName,
+      ownerEmail: businessRegistrations.ownerEmail,
+      ownerPhone: businessRegistrations.ownerPhone,
+      businessName: businessRegistrations.businessName,
+      clinicName: businessRegistrations.clinicName,
+      clinicAddress: businessRegistrations.clinicAddress,
+      clinicPhone: businessRegistrations.clinicPhone,
+      doctorsCount: businessRegistrations.doctorsCount,
+      message: businessRegistrations.message,
+      status: businessRegistrations.status,
+      createdAt: businessRegistrations.createdAt,
+    })
+    .from(businessRegistrations)
+    .orderBy(desc(businessRegistrations.id))
+    .limit(50);
 });
 
 /** A single business's name, or undefined when the scope hides every business. */
@@ -876,9 +925,12 @@ export const hasAnyScopedSchedule = cache(async (clinicIds: number[]) => {
 
 export type AdminConsultationRecord = {
   appointmentId: number;
-  patientName: string;
+  /** Null for walk-in appointments without a registered patient. */
+  patientName: string | null;
   patientPhone: string | null;
   doctorName: string | null;
+  /** False when the appointment exists but no consultation was recorded yet. */
+  recorded: boolean;
   consultationDate: string | null;
   symptomsNote: string | null;
   examinationNote: string | null;
@@ -897,6 +949,11 @@ export const getConsultationRecordForAdmin = cache(
     const { doctorIds } = await getBusinessScope();
     if (doctorIds.length === 0) return null;
 
+    // LEFT joins (panel audit §6.4): the appointments panel links every
+    // non-completed appointment here, including ones whose consultation has
+    // not been recorded yet and walk-ins without a registered patient — an
+    // INNER join turned both into a 404. Missing fields render as "—" and
+    // `recorded` flags the not-yet-recorded case.
     const [row] = await db
       .select({
         appointmentId: appointments.id,
@@ -913,8 +970,8 @@ export const getConsultationRecordForAdmin = cache(
         patientPhone: users.phone,
       })
       .from(appointments)
-      .innerJoin(consultations, eq(consultations.appointmentId, appointments.id))
-      .innerJoin(users, eq(users.id, appointments.patientId))
+      .leftJoin(consultations, eq(consultations.appointmentId, appointments.id))
+      .leftJoin(users, eq(users.id, appointments.patientId))
       .where(and(eq(appointments.id, appointmentId), inArray(appointments.doctorId, doctorIds)));
 
     if (!row) return null;
@@ -930,7 +987,12 @@ export const getConsultationRecordForAdmin = cache(
       .where(eq(users.id, doctorRow?.doctorId ?? 0));
 
     const formattedDate = row.consultationDate ? row.consultationDate.toISOString().slice(0, 10) : null;
-    return { ...row, consultationDate: formattedDate, doctorName: doctor?.name ?? null };
+    return {
+      ...row,
+      recorded: row.consultationDate != null || row.symptomsNote != null || row.diagnosisNote != null,
+      consultationDate: formattedDate,
+      doctorName: doctor?.name ?? null,
+    };
   }
 );
 

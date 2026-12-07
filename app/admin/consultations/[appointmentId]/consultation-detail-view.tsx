@@ -19,10 +19,16 @@ export function ConsultationDetailView({ record }: { record: AdminConsultationRe
 
   return (
     <div className="max-w-3xl space-y-6">
+      {!record.recorded && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-800">
+          No consultation has been recorded for this appointment yet — the doctor records it
+          after the visit.
+        </p>
+      )}
       <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-xl border border-slate-200 bg-white p-4">
           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-400">Patient</dt>
-          <dd className="mt-1 text-sm font-semibold text-ink">{record.patientName}</dd>
+          <dd className="mt-1 text-sm font-semibold text-ink">{record.patientName ?? "Walk-in patient"}</dd>
           {record.patientPhone && <dd className="text-xs text-ink-muted">{record.patientPhone}</dd>}
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4">

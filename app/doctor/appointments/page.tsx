@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CalendarPlus, CalendarDays } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
+import { canBookAppointments, getUserPermissions } from "@/lib/auth/user";
 import {
   getPracticeAppointments,
   resolvePracticeDoctorId,
@@ -22,6 +23,19 @@ export default async function AppointmentsPage({
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
   const isReceptionist = user.role === "receptionist";
+  // Booking UI follows the same "appointments-create" gate as the booking
+  // page and action (roles/permissions audit §2.3).
+  const [canBook, perms] = await Promise.all([
+    canBookAppointments(user),
+    getUserPermissions(user.id),
+  ]);
+  // Row-action gates mirror the child perms the actions enforce (audit §2.4).
+  const apptPerms = {
+    canEdit: perms.has("appointments-edit"),
+    canComplete: perms.has("appointments-complete"),
+    canCancel: perms.has("appointments-cancel"),
+    canDelete: perms.has("appointments-delete"),
+  };
   const doctorId = resolvePracticeDoctorId(user);
   const params = await searchParams;
   const filter = { status: params.status ?? "all", date: params.date };
@@ -59,7 +73,7 @@ export default async function AppointmentsPage({
         action={
           <div className="flex items-center gap-2">
             <ExportAppointmentsButton status={params.status} />
-            {user.role !== "doctor" && (
+            {canBook && (
               <Link href="/doctor/appointments/book" className="btn-primary">
                 <CalendarPlus className="h-4 w-4" />
                 Book appointment
@@ -111,9 +125,9 @@ export default async function AppointmentsPage({
           title="No appointments here"
           description="Try a different filter or book a new appointment."
           action={
-            user.role === "doctor"
-              ? undefined
-              : { href: "/doctor/appointments/book", label: "Book appointment" }
+            canBook
+              ? { href: "/doctor/appointments/book", label: "Book appointment" }
+              : undefined
           }
         />
       ) : (
@@ -151,6 +165,10 @@ export default async function AppointmentsPage({
                           status={a.status}
                           consentFile={a.consentFile}
                           showConsultLink={!isReceptionist}
+                          canEdit={apptPerms.canEdit}
+                          canComplete={apptPerms.canComplete}
+                          canCancel={apptPerms.canCancel}
+                          canDelete={apptPerms.canDelete}
                         />
                       </td>
                     </tr>

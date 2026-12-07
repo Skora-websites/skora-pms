@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lte, notExists, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { LIST_HARD_CAP } from "@/lib/constants";
 import { db } from "@/lib/db";
 import {
@@ -173,6 +173,62 @@ export const getPracticeOnlineConsultations = cache(
     const { offset, limit } = pageBounds(page);
     const rows = await appointmentRows(and(...conds), desc(appointments.date), limit + 1, offset);
     return { rows: rows.slice(0, limit), hasMore: rows.length > limit };
+  }
+);
+
+/**
+ * Upcoming booked appointments that have no consultation record yet (panel
+ * audit §6.3) — the Consultations page historically showed only RECORDED
+ * consultations, so freshly booked visits never appeared. This feeds the
+ * "Upcoming appointments" section: clinical-visit appointments from today
+ * onward, still open, without a recorded consultation.
+ */
+export type UpcomingConsultationAppointment = {
+  id: number;
+  date: string;
+  time: string;
+  status: string;
+  patientId: number | null;
+  patientString: string | null;
+  patientName: string | null;
+  patientPhone: string | null;
+  patientRegistrationId: string | null;
+};
+
+export const getUpcomingConsultationAppointments = cache(
+  async (doctorIds: number[], limit = 8): Promise<UpcomingConsultationAppointment[]> => {
+    if (doctorIds.length === 0) return [];
+    const today = new Date().toISOString().slice(0, 10);
+    return db
+      .select({
+        id: appointments.id,
+        date: appointments.date,
+        time: appointments.time,
+        status: appointments.status,
+        patientId: appointments.patientId,
+        patientString: appointments.patientString,
+        patientName: users.name,
+        patientPhone: users.phone,
+        patientRegistrationId: users.registrationId,
+      })
+      .from(appointments)
+      .leftJoin(users, eq(users.id, appointments.patientId))
+      .where(
+        and(
+          inArray(appointments.doctorId, doctorIds),
+          eq(appointments.caseType, "clinical_visit"),
+          gte(appointments.date, today),
+          notInArray(appointments.status, ["completed", "cancelled", "no_show"]),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(consultations)
+              .where(eq(consultations.appointmentId, appointments.id))
+          )
+        )
+      )
+      .orderBy(asc(appointments.date), asc(appointments.id))
+      .limit(limit);
   }
 );
 

@@ -1,15 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, eq, inArray, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   clinicDoctors,
   doctorClinics,
+  modelHasPermissions,
+  modelHasRoles,
+  permissions,
   receptionistClinics,
+  roles,
   users,
 } from "@/lib/db/schema";
 import { requireAdminPermission } from "@/lib/auth/guard";
+import { DEFAULT_DOCTOR_MODULE_PERMS } from "@/lib/auth/server-permissions";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { audit } from "@/lib/security/audit-log";
 import { hashPassword } from "@/lib/auth/password";
@@ -20,6 +25,7 @@ import { seatLimitMessage, seatLimitReached } from "@/lib/packages/entitlements"
 export type StaffActionResult = { error: string | null };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USER_MODEL = "App\\Models\\User";
 
 // ── Receptionist accounts (parity with app/doctor/staff) ─────────────────────
 
@@ -369,26 +375,60 @@ export async function addDoctorMembership(
     memberId = existing.id;
   } else {
     if (password.length < 8) return { error: "Password must be at least 8 characters." };
-    const [created] = await db
-      .insert(users)
-      .values({
-        referenceRoleId: clinic.doctorId,
-        doctorId: clinic.doctorId,
-        salutation: "Dr.",
-        name: doctorName,
-        email: doctorEmail,
-        phone: doctorPhone,
-        specialization,
-        qualification,
-        password: await hashPassword(password),
-        role: "doctor",
-        status: "active",
-        emailVerifiedAt: new Date(),
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
-      .$returningId();
-    memberId = Number(created.id);
+    // THE BUG (owner audit §3.1): this branch used to insert ONLY the user row.
+    // No system Doctor role and no clinical-core permissions were attached, so
+    // the new doctor logged in with an empty permission set and was bounced
+    // off the dashboard — the owner's "created" doctor could never actually
+    // use the account. Mirror signupAction's createUser helper: user + role
+    // attach + permission grants + clinic membership in ONE transaction, so a
+    // crash cannot strand a half-created doctor either.
+    memberId = await db.transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          referenceRoleId: clinic.doctorId,
+          doctorId: clinic.doctorId,
+          salutation: "Dr.",
+          name: doctorName,
+          email: doctorEmail,
+          phone: doctorPhone,
+          specialization,
+          qualification,
+          password: await hashPassword(password),
+          role: "doctor",
+          status: "active",
+          emailVerifiedAt: new Date(),
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .$returningId();
+      const newDoctorId = Number(created.id);
+
+      // System "Doctor" role — its role_has_permissions template carries the
+      // clinical-core action children ("appointments-complete", …).
+      const [systemRole] = await tx
+        .select({ id: roles.id })
+        .from(roles)
+        .where(and(eq(roles.name, "Doctor"), isNull(roles.doctorId)));
+      if (systemRole) {
+        await tx
+          .insert(modelHasRoles)
+          .values({ roleId: systemRole.id, modelId: newDoctorId, modelType: USER_MODEL });
+      }
+
+      // Default clinical-core module parents (D3) — the same set signup grants.
+      const permRows = await tx
+        .select({ id: permissions.id })
+        .from(permissions)
+        .where(inArray(permissions.name, [...DEFAULT_DOCTOR_MODULE_PERMS]));
+      if (permRows.length > 0) {
+        await tx.insert(modelHasPermissions).values(
+          permRows.map((p) => ({ permissionId: p.id, modelType: USER_MODEL, modelId: newDoctorId }))
+        );
+      }
+
+      return newDoctorId;
+    });
   }
 
   const [membership] = await db
