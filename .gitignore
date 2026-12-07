@@ -147,3 +147,6 @@ mobile/android/.kotlin/
 logproxy.mjs
 shot1.png
 /mobile/
+
+# local session scratch (never commit)
+.local-scratch/
