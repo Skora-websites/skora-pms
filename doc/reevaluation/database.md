@@ -36,11 +36,11 @@ patient: patient_family_members · patient_vitals · patient_insurance_{policies
 
 | # | Finding | Type | Recommendation |
 |---|---|---|---|
-| DB-1 | `doctor_clinics` vs `clinic_doctors` both encode doctor↔clinic relations [C] | **Confirmed design ambiguity** | Data-usage audit → consolidate to one (D2); migration must be additive + backfill + guard check; **no destructive drop without approval** |
+| DB-1 | `doctor_clinics` (owner entity) + `clinic_doctors` (membership) [C] | ~~Ambiguity~~ **RESOLVED:** distinct roles (owner vs member), scope = members ∪ owners; documented in schema.ts | Keep both; no migration |
 | DB-2 | Two "tests" concepts: `tests` (doctor catalog) vs `lab_tests` (master + consultation child) [C] | Naming/ownership confusion | Rename/clarify ownership in docs; optional table rename migration |
 | DB-3 | `transactions` (legacy income/expense) parallel to `ledger_transactions` [C] | Duplicate money trail | D3 merge; freeze legacy rows |
 | DB-4 | `vendors.doctor_id` doctor-scoped while vendor payments settle business bills [C] | Ownership mismatch | D5 |
-| DB-5 | `billings.payment_method` includes `credit` with no workflow [C] | Dead enum value | D4 |
+| DB-5 | ~~`credit` dead enum value~~ **self-correction:** the credit workflow is implemented (collect-later flow) [C verified] | none | closed |
 | DB-6 | Soft-delete uneven: `status`/`is_active` booleans on many tables, hard deletes elsewhere [R] | Lifecycle inconsistency | Retention policy per table class (PHI vs CMS vs ops) |
 | DB-7 | `audit_logs` unbounded growth [C no pruning] | Ops risk | Partition/rotate strategy in Phase 3 |
 | DB-8 | Appointment duplicate check is query-based; race window between check and insert for (doctor,date,time) [R] | Correctness under concurrency | Unique index or serialized insert within transaction |

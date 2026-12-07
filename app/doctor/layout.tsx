@@ -73,7 +73,10 @@ export default async function DoctorLayout({
     { perm: "dashboard", label: "Refill Requests", href: "/doctor/refills", icon: "stethoscope", section: "Clinical modules", doctorOnly: true },
     { perm: "home-visit", label: "Home Visit", href: "/doctor/home-visits", icon: "home", section: "Clinical modules" },
     { perm: "chat", label: "Chat", href: "/doctor/chat", icon: "messages-square", section: "Clinical modules" },
-    { perm: "shop", label: "Shop", href: "/doctor/shop", icon: "shopping-cart", section: "Clinical modules" },
+    // Decision D7 (reevaluation 2026-12): Shop has no product owner yet — the
+    // route still works for anyone with a direct link, but it is hidden from
+    // the nav until the inventory feature is actually scoped.
+    // { perm: "shop", label: "Shop", href: "/doctor/shop", icon: "shopping-cart", section: "Clinical modules" },
     // "consultations" isn't in the permission catalog (nothing grants it),
     // so gating on it hid this entry for everyone. Route access already maps
     // /doctor/consultations to the "dashboard" module — match the nav to it.

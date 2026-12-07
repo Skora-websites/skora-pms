@@ -44,9 +44,9 @@
 | Area | Existing implementation | Identified issue | Recommended solution | Priority | Impact |
 |---|---|---|---|---|---|
 | Verification | Suites deleted (`aade259`) [C] | Zero automated safety net on a PHI+payments app | Rebuild suites: auth/scope → booking → billing; CI gate | **P0** | High |
-| Data model | `doctor_clinics` + `clinic_doctors` [C] | Two tables encode doctor↔clinic membership; clinic entity ambiguous | Resolve to one source of truth; migrate + guard check | **P1** | High |
-| Finance | Legacy `transactions` income/expense + `ledger_transactions` [C] | Parallel money trails confuse reporting | Consolidate expenses into ledger; archive income read-only (done for UI) | P1 | High |
-| Roles | Accountant/Nurse seeded, unused [C] | Dead roles confuse permission dialogs | Remove from seed or build their surfaces | P2 | Medium |
+| Data model | `doctor_clinics` (owner entity) + `clinic_doctors` (membership) [C] | ~~Ambiguity~~ **RESOLVED in implementation:** distinct roles, scope = members ∪ owners, documented in schema — no merge | Keep; contract documented | closed | — |
+| Finance | Legacy `transactions` income/expense + `ledger_transactions` [C] | Parallel money trails confuse reporting (income already read-only) | Expense merge into ledger — deferred with dual-run plan (financial reporting must not break) | P1 | High |
+| Roles | Accountant/Nurse seeded, unused [C] | ~~Dead roles~~ **RESOLVED: no longer seeded (D8)**; legacy rows stay protected as system roles | Done | closed | — |
 | Deployment | Single-instance by design [C] | Nothing fails fast if a second PM2 worker starts | Startup assertion + deploy checklist automation | P1 | High |
 | Email ops | `mail_settings` empty on fresh install [C] | OTP mail silently not configured | Onboarding checklist + super-admin banner when unconfigured | P2 | Medium |
 | Mobile API | 138 routes [C] | Product-level surface review never done | Route-by-route triage; deprecate unused | P2 | Medium |

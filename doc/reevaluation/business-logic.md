@@ -45,7 +45,7 @@ pending ──confirm──▶ confirmed ──complete──▶ completed
 | Rule | Status |
 |---|---|
 | Bill total = Σ line items (+ GST if seller GSTIN) | ✅ |
-| Payment methods: `cash`, `online` (Razorpay), `vendor` (pay-to-vendor: vendor collects full amount, bill marked paid, **no** income ledger row), `credit` | ⚠️ D4 on `credit` |
+| Payment methods: `cash`, `online` (Razorpay), `vendor` (pay-to-vendor: vendor collects full amount, bill marked paid, **no** income ledger row), `credit` (bill now, collect later via CollectCreditButton → converts to a real payment) | ✅ credit workflow verified during implementation (audit self-correction) |
 | Every realized payment → `ledger_transactions` with owner share snapshot (`commission_percent` at payment time) | ✅ |
 | Vendor entity is doctor-scoped (`vendors.doctor_id`) while money is business-scoped | ⚠️ inconsistency → D5 |
 | Refund on cancel-after-online-pay | ⚠️ [R] trace required |

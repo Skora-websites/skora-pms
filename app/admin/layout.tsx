@@ -86,7 +86,9 @@ export default async function AdminLayout({
     { perm: "home-visit", label: "Home Visits", href: "/admin/home-visits", icon: "home", section: "Upcoming Appointments" },
     { perm: "consultations", label: "Consultations", href: "/admin/consultations", icon: "stethoscope", section: "Upcoming Appointments" },
     { perm: "online-consultations", label: "Online Consultations", href: "/admin/online-consultations", icon: "video", section: "Upcoming Appointments" },
-    { perm: "shop", label: "Shop", href: "/admin/shop", icon: "shopping-cart", section: "Upcoming Appointments" },
+    // Decision D7 (reevaluation 2026-12): hidden pending product scoping —
+    // same rationale as the doctor shell.
+    // { perm: "shop", label: "Shop", href: "/admin/shop", icon: "shopping-cart", section: "Upcoming Appointments" },
     { perm: "chat", label: "Chat", href: "/admin/chat", icon: "messages-square", section: "General" },
     { perm: "support", label: "Support", href: "/admin/support", icon: "headset", section: "General" },
   ];

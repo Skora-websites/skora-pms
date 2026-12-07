@@ -75,13 +75,13 @@
 
 ## 5. Decisions required from the owner before implementation
 
-| # | Decision | Options | Recommendation |
-|---|---|---|---|
-| D1 | Test-suite rebuild scope | (a) security/scope only, (b) + core flows, (c) full former 150 | (b) |
-| D2 | Clinic-entity model | keep dual tables / consolidate on `doctor_clinics` / introduce true `clinics` table | consolidate after data audit |
-| D3 | Income/expense legacy | merge expenses into ledger / keep parallel | merge |
-| D4 | `credit` payment method | implement workflow / remove from enum | remove unless a payer exists |
-| D5 | Vendor module | build proper vendor surface / strip to internal vendors list | strip (vendors as payees only) |
-| D6 | Patient lab-test web booking | build UI / keep mobile-only | defer |
-| D7 | Shop/inventory | invest / hide from nav | hide pending product need |
-| D8 | Accountant & Nurse roles | seed them out / build surfaces | seed out |
+| # | Decision | Status |
+|---|---|---|
+| D1 | Test-suite rebuild scope | **DONE** — full 36-suite/199-test restoration, all green |
+| D2 | Clinic-entity model | **RESOLVED — no merge.** Data audit: `doctor_clinics.doctorId` = clinic owner; `clinic_doctors` = member doctors; scope = members ∪ owners. Dual-table design is load-bearing (23+21+14+11 code references). Contract documented in `lib/db/schema.ts`. |
+| D3 | Income/expense merge into ledger | **Deferred with plan** — income side already read-only; expense merge needs a dual-run cycle before cutover (financial reporting must not break). Scheduled as its own session. |
+| D4 | `credit` payment method | **RESOLVED — audit self-correction.** The workflow EXISTS (credit bill → CollectCreditButton → collect action converts to a real payment). Finding withdrawn. |
+| D5 | Vendor module | **RESOLVED — vendors-as-payees is the de facto design** (used by the Pay-to-Vendor bill flow); the token-gated upload page stays for lab reports. |
+| D6 | Patient lab-test web booking | deferred (mobile-only) |
+| D7 | Shop/inventory | **DONE — hidden from both navs** (routes intact for direct links) |
+| D8 | Accountant/Nurse roles | **DONE — no longer seeded**; legacy rows stay protected as system roles |
