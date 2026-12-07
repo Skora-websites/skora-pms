@@ -36,8 +36,9 @@ test("a foreign origin is refused", () => {
   assert.equal(res?.status, 403);
 });
 
+import { APP_URL } from "@/lib/config";
+
 test("host comparison is case-insensitive and ignores the scheme mismatch", () => {
-  const { APP_URL } = require("@/lib/config") as { APP_URL: string };
   const host = new URL(APP_URL).host.toLowerCase();
   assert.equal(checkSameOrigin(req(`http://${host.toUpperCase()}`)).ok, true);
 });
