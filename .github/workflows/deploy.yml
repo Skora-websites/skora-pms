@@ -87,10 +87,12 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 20.x LTS
+      # Node 24: the fixture suites use module.registerHooks (>= 22.15) to
+      # stub next/headers — Node 20 cannot load them.
+      - name: Setup Node.js 24.x LTS
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install Dependencies
