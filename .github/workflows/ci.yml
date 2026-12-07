@@ -1,0 +1,114 @@
+name: SkoraCare CI (verify + tests)
+
+# Deployment is handled by aaPanel Git Manager on the server (pull-based).
+# This workflow is the QUALITY GATE that must be green before the aaPanel
+# side runs its deploy script — it does NOT deploy itself (the former SSH
+# deploy job failed permanently on missing repo secrets and duplicated the
+# server-side mechanism).
+
+# Trigger pipeline on push to the main branch or manual dispatch
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false # Ensure deployments finish cleanly in sequence
+
+jobs:
+  # =========================================================================
+  # STAGE 1: Code Verification & Type Safety Gate
+  # =========================================================================
+  verify:
+    name: Code Verification & Type Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Verify TypeScript Compilation (0 Type Errors)
+        run: npx tsc --noEmit
+
+      - name: Verify File Storage Security Guards
+        run: node scripts/check-storage-guard.mjs
+
+      - name: Verify Permission Catalog
+        run: node scripts/check-permissions.mjs
+
+      - name: Verify Navigation & Route Links
+        run: node scripts/check-shell-links.mjs
+
+      - name: Verify Server Action Guards
+        run: node scripts/check-actions.mjs
+
+      - name: Verify API Inventory Freshness
+        run: node scripts/generate-api-inventory.mjs --check
+
+  # =========================================================================
+  # STAGE 1b: Automated Test Suite (needs a live MySQL — fixture suites write
+  # through the real db singleton and sweep @fixture.test rows)
+  # =========================================================================
+  tests:
+    name: Test Suite (199 tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      mysql:
+        image: mariadb:11.8  # migrations use utf8mb4_uca1400_ai_ci — a MariaDB 10.10+ collation
+        env:
+          MARIADB_ROOT_PASSWORD: ciroot
+          MARIADB_DATABASE: skoracares_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=10s
+          --health-start-period=30s
+          --health-retries=10
+
+    env:
+      DATABASE_URL: mysql://root:ciroot@127.0.0.1:3306/skoracares_db
+      AUTH_SECRET: ci-only-3f9a1c7e5b2d84f06a1e93c7d4b80f2659e1a7c3d5b09f4826e7a3c1d9f0b452
+      # The seed creates exactly one operator account and refuses defaults —
+      # these are throwaway CI credentials for the ephemeral container DB.
+      SEED_ADMIN_EMAIL: ci-admin@skora.local
+      SEED_PASSWORD: ci-seed-only-9f3a7c1e
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # Node 24: the fixture suites use module.registerHooks (>= 22.15) to
+      # stub next/headers — Node 20 cannot load them.
+      - name: Setup Node.js 24.x LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Apply Database Schema
+        run: npm run db:migrate
+
+      - name: Seed Reference Data
+        run: npm run db:seed
+
+      - name: Run Test Suite
+        run: npm test
