@@ -41,7 +41,7 @@ patient: patient_family_members · patient_vitals · patient_insurance_{policies
 | DB-3 | `transactions` (legacy income/expense) parallel to `ledger_transactions` [C] | Duplicate money trail | D3 merge; freeze legacy rows |
 | DB-4 | `vendors.doctor_id` doctor-scoped while vendor payments settle business bills [C] | Ownership mismatch | D5 |
 | DB-5 | ~~`credit` dead enum value~~ **self-correction:** the credit workflow is implemented (collect-later flow) [C verified] | none | closed |
-| DB-6 | Soft-delete uneven: `status`/`is_active` booleans on many tables, hard deletes elsewhere [R] | Lifecycle inconsistency | Retention policy per table class (PHI vs CMS vs ops) |
+| DB-6 | ~~Retention uneven~~ **RESOLVED:** `scripts/rotate-audit-logs.mjs` + `scripts/prune-expired-auth.mjs` (sessions/OTPs/reset tokens/cache/failed jobs), both dry-run-default | Closed | — |
 | DB-7 | `audit_logs` unbounded growth [C no pruning] | Ops risk | Partition/rotate strategy in Phase 3 |
 | DB-8 | Appointment duplicate check is query-based; race window between check and insert for (doctor,date,time) [R] | Correctness under concurrency | Unique index or serialized insert within transaction |
 | DB-9 | JSON-ish text columns (settings blobs) exist in settings tables [R] | Acceptable; document | — |

@@ -122,6 +122,16 @@ and are not hermetic — keep that in mind in CI.
 Pure-unit suites (config, formats, scope logic, signatures) need neither the DB
 nor network.
 
+## Data retention jobs
+
+Two maintenance scripts, both dry-run by default (`--apply` to execute), wired
+next to the SOS expiry cron on the aaPanel box:
+
+| Script | What it does |
+|---|---|
+| `scripts/rotate-audit-logs.mjs` | copies `audit_logs` rows older than `AUDIT_RETENTION_DAYS` (default 180) into `audit_logs_archive`, then removes them — copy-then-delete in one transaction |
+| `scripts/prune-expired-auth.mjs` | deletes idle-past-timeout session rows (already dead-on-next-use), expired OTPs, stale reset tokens, expired cache entries, old failed jobs |
+
 ## Guard scripts
 
 | Command | Asserts |
