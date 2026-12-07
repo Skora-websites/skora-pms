@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { sql } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
+import crypto from "node:crypto";
 import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
@@ -39,7 +40,11 @@ export async function GET() {
 
   try {
     const dir = path.join(process.cwd(), "storage", "uploads");
-    const probe = path.join(dir, `.health-${process.pid}-${Date.now()}`);
+    // Unique per call: pid + Date.now() COLLIDES when two requests land in
+    // the same millisecond — one unlink succeeds, the other gets ENOENT and
+    // the probe reports storage down (spurious 503s under load, found by the
+    // reevaluation load test). The random suffix makes collisions impossible.
+    const probe = path.join(dir, `.health-${process.pid}-${crypto.randomUUID()}`);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(probe, "1");
     await fs.unlink(probe);

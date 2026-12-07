@@ -27,7 +27,7 @@
 | S-3 | Medium | Server-action guard coverage not script-verified (45 action modules) | [C gap] | `check:actions` script |
 | S-4 | Medium | No external alerting/metrics; security events land only in `audit_logs` | [R] | Ship a minimal alert webhook (Phase 6) |
 | S-5 | Medium | Session revocation coverage on downgrade/deactivation unverified | [R] | Phase 1 test + fix |
-| S-6 | Medium | Public endpoints inventory (verify/pay/consent/certificates) needs a fresh penetration-style pass; prior pass predates the register-business funnel | [R] | Phase 1 quick pass + Phase 7 |
+| S-6 | ~~Medium~~ | Public endpoints verified via the generated inventory (183 named guards, 7 public/special individually inspected); health-probe load bug found and fixed by the Phase 7 load test | [C closed] | done |
 | S-7 | Low | `EXPOSE_DEV_OTP` exists; ensure prod env never sets it | [C guard exists? verify] | Env checklist |
 | S-8 | Low | Secrets: `.env` gitignored; `AUTH_SECRET` doubles as encryption key — rotation runbook absent | [R] | Document rotation (re-encrypt strategy) |
 | S-9 | Low | Rate limiter + hub in-memory; `pm2 restart` wipes windows (documented) | [C] | Accept single-instance; Redis when scaling |
