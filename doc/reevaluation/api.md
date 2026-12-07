@@ -39,11 +39,11 @@ Convention (README-accurate, verified): `parse → guard → delegate → envelo
 
 ## 5. Gaps & recommendations
 
-1. **[R]** Mobile surface product review: 138 routes likely include features not shipped in the RN app → triage, mark deprecated-but-live vs active (Phase 6).
+1. **DONE** — `API_INVENTORY.md` regenerated from the route tree by `scripts/generate-api-inventory.mjs` (190 routes; 183 with named guards; 7 verified public/special: consent slug bearer-token, public articles, Razorpay webhook HMAC, public certificate code, session login, bill verify via gateway, public file). `check:api-inventory` fails CI when stale.
 2. **[C]** `MOBILE_API_LIMIT` eslint warning in `app/api/mobile/_helpers.ts` — resolve during Phase 6.
 3. **[R]** Rate limiting coverage on mobile auth-ish routes — verify limiter budgets per route class.
-4. **[C]** `API_INVENTORY.md` + `doc/audit/API_*` exist but predate the last feature rounds → regenerate from route tree in Phase 6 (script-able).
-5. **[R]** OpenAPI/contract doc for the RN team — recommend generating a lightweight route table, not adopting a framework.
+4. **[R]** Mobile surface product triage (which of the 190 routes the RN app actually calls) — needs the RN repo; inventory is the input.
+5. **[R]** OpenAPI/contract doc for the RN team — the generated route table covers the need; no framework adopted.
 
 ## 6. Server Actions as "internal API"
 

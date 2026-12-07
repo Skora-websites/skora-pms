@@ -132,3 +132,5 @@ nor network.
 | `npm run check:actions` | every exported server action carries an authorization guard (public-by-design files are exempted with justification in the script) |
 
 Run all four before committing — a failure means a security invariant was just removed.
+
+| `npm run check:api-inventory` | doc/audit/API_INVENTORY.md matches the actual route tree |
