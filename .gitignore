@@ -123,7 +123,8 @@ test_users.ts
 /scripts/load_test_results.json
 /scripts/performance_*.json
 /scripts/run_master_api_audit.mjs
-*.sql
+# only root-level DB dump files; drizzle/*.sql migrations MUST stay trackable
+/*.sql
 /scripts/export_production_db.mjs
 /scripts/qa_verification_report.json
 
