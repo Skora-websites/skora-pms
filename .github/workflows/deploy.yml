@@ -78,6 +78,10 @@ jobs:
     env:
       DATABASE_URL: mysql://root:ciroot@127.0.0.1:3306/skoracares_db
       AUTH_SECRET: ci-only-3f9a1c7e5b2d84f06a1e93c7d4b80f2659e1a7c3d5b09f4826e7a3c1d9f0b452
+      # The seed creates exactly one operator account and refuses defaults —
+      # these are throwaway CI credentials for the ephemeral container DB.
+      SEED_ADMIN_EMAIL: ci-admin@skora.local
+      SEED_PASSWORD: ci-seed-only-9f3a7c1e
 
     steps:
       - name: Checkout Code
