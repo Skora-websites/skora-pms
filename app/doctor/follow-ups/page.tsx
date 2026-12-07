@@ -23,6 +23,11 @@ export default async function FollowUpsPage() {
   // Owner doctors + receptionists see the practice's follow-ups; a member
   // doctor sees strictly their own patients' follow-ups.
   const doctorIds = await listDoctorIdsFor(user, doctorId);
+  // Scheduling NEW follow-ups is a front-desk/owner task (schedule audit
+  // §2.2): a member doctor works the call list but does not create entries.
+  // The clinic-owner doctor resolves to themselves; a receptionist resolves
+  // to the practice owner.
+  const canCreateFollowUp = user.role === "receptionist" || user.id === doctorId;
   const [followUps, reminders, patients] = await Promise.all([
     getFollowUps(doctorIds),
     getFollowUpReminders(doctorIds),
@@ -54,14 +59,22 @@ export default async function FollowUpsPage() {
       <PageHeader
         title="Follow ups"
         subtitle={`${pending.length + pendingReminders.length} pending follow-up${pending.length + pendingReminders.length === 1 ? "" : "s"} scheduled${overdueCount > 0 ? ` · ${overdueCount} overdue` : ""}`}
-        action={<NewFollowUpForm patients={patients.map((p) => ({ id: p.id, name: p.name, phone: p.phone }))} />}
+        action={
+          canCreateFollowUp ? (
+            <NewFollowUpForm patients={patients.map((p) => ({ id: p.id, name: p.name, phone: p.phone }))} />
+          ) : undefined
+        }
       />
 
       {followUps.length === 0 && reminders.length === 0 ? (
         <EmptyState
           icon={PhoneCall}
           title="No follow-ups scheduled"
-          description="Follow-ups appear here when you set a follow-up date during a consultation, or use “New follow-up” to schedule a reminder."
+          description={
+            canCreateFollowUp
+              ? "Follow-ups appear here when you set a follow-up date during a consultation, or use “New follow-up” to schedule a reminder."
+              : "Follow-ups appear here when a follow-up date is set during a consultation, or when reception schedules a reminder."
+          }
         />
       ) : (
         <div className="space-y-6">

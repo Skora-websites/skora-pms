@@ -43,6 +43,13 @@ export async function createFollowUpReminder(
 ): Promise<FollowUpActionResult> {
   const scope = await requireWriteScope("follow-up-status-update");
   if (!scope) return { error: "You don't have permission to manage follow-ups." };
+  // Creating follow-ups is restricted to the clinic owner and reception
+  // (schedule audit §2.2). A member doctor's caller id differs from the
+  // practice anchor — they may work the call list (status updates) but must
+  // not schedule new reminders, by UI, direct URL or direct action call.
+  if (scope.callerRole === "doctor" && scope.callerId !== scope.anchorDoctorId) {
+    return { error: "Only the clinic owner and reception can schedule follow-ups. Ask your front desk." };
+  }
   const doctorId = scope.anchorDoctorId;
   const caller = scope.callerId;
 
