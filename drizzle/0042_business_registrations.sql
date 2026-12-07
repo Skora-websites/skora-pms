@@ -26,6 +26,7 @@ CREATE TABLE `business_registrations` (
 	`updated_at` timestamp,
 	CONSTRAINT `business_registrations_id` PRIMARY KEY(`id`)
 ) DEFAULT CHARSET=utf8mb4 COLLATE utf8mb4_uca1400_ai_ci;
+--> statement-breakpoint
 
 -- Explicit conversion: CREATE TABLE would otherwise inherit the database
 -- default collation (utf8mb4_unicode_ci here), breaking the uniform-collation
