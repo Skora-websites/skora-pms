@@ -88,7 +88,7 @@ reaches an SSE subscriber on another. For emergency dispatch that last one is a
 
 So run **one** process: `pm2 start npm --name skoracare -- start`. Do **not** add
 `-i max`. Scale only after setting `REDIS_URL` and moving both onto a shared
-backend. See `docs/planning/DEPLOY_AND_MOBILE_PLAN.md` §1.8.
+backend. See `doc/planning/DEPLOY_AND_MOBILE_PLAN.md` §1.8.
 
 ## Caching worth knowing about
 
@@ -107,7 +107,7 @@ per-process): `lib/integrations/public-apis/cache.ts` (L1 memory + L2 the DB
 Deploy target is a single aaPanel box behind nginx — git clone, `npm ci`,
 `npm run db:migrate`, `npm run build`, PM2. The **nginx config is SSE-critical**
 (proxy buffering off, 1-hour read timeout) and the cron for SOS expiry is
-documented in `docs/planning/DEPLOY_AND_MOBILE_PLAN.md`, which is the source of
+documented in `doc/planning/DEPLOY_AND_MOBILE_PLAN.md`, which is the source of
 truth for production steps.
 
 ## Testing
@@ -121,3 +121,14 @@ and are not hermetic — keep that in mind in CI.
 
 Pure-unit suites (config, formats, scope logic, signatures) need neither the DB
 nor network.
+
+## Guard scripts
+
+| Command | Asserts |
+|---|---|
+| `npm run check:permissions` | route-permission maps ↔ seeded catalogue coherence |
+| `npm run check:storage` | every file route contains paths via `resolveWithinStorage` |
+| `npm run check:links` | cross-shell links translate to the caller panel |
+| `npm run check:actions` | every exported server action carries an authorization guard (public-by-design files are exempted with justification in the script) |
+
+Run all four before committing — a failure means a security invariant was just removed.

@@ -36,12 +36,13 @@ function captureConsole<T>(fn: () => T): { result: T; lines: string[] } {
 /** Run `fn` in production mode, restoring NODE_ENV afterwards. */
 function asProduction(fn: () => void): void {
   const prev = process.env.NODE_ENV;
-  process.env.NODE_ENV = "production";
+  (process.env as Record<string, string | undefined>).NODE_ENV = "production";
   try {
     fn();
   } finally {
-    if (prev === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = prev;
+    const env = process.env as Record<string, string | undefined>;
+    if (prev === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = prev;
   }
 }
 
@@ -84,7 +85,7 @@ test("a circular context still emits a record instead of throwing", () => {
 
 test("development keeps the human-readable form", () => {
   const prev = process.env.NODE_ENV;
-  process.env.NODE_ENV = "development";
+  (process.env as Record<string, string | undefined>).NODE_ENV = "development";
   try {
     const { lines } = captureConsole(() =>
       createLogger("dev").info("started", { port: 3000 })
@@ -92,7 +93,8 @@ test("development keeps the human-readable form", () => {
     assert.equal(lines.length, 1);
     assert.match(lines[0], /^\[dev\] started port=3000$/);
   } finally {
-    if (prev === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = prev;
+    const env = process.env as Record<string, string | undefined>;
+    if (prev === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = prev;
   }
 });

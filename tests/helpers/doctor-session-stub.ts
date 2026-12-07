@@ -84,6 +84,16 @@ export const ROLE_HOME: Record<string, string> = {
 
 export const isTrialExpired = (): boolean => false;
 
+/** Real signature (lib/auth/user.ts) — receptionists anchor to their clinic's
+ *  practice doctor; everyone else anchors to themselves. */
+export function resolvePracticeDoctorId(user: { role: string; id: number; doctorId: number | null }): number {
+  return user.role === "receptionist" ? (user.doctorId ?? user.id) : user.id;
+}
+
+export function isPracticeWideUser(role: string): boolean {
+  return role === "receptionist";
+}
+
 export function homePathForRole(role: string): string {
   return ROLE_HOME[role] ?? "/";
 }

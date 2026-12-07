@@ -252,39 +252,13 @@ export async function findNearbyOnDutyDoctors(
     }
   }
 
-  // Safety fallback: if no doctor matched within the strict geo-box, include any
-  // active on-duty doctors so critical emergency dispatches are never dropped.
-  if (nearby.length === 0) {
-    const fallbackOnDuty = await db
-      .select({
-        doctorId: users.id,
-        doctorName: users.name,
-        dLat: users.latitude,
-        dLng: users.longitude,
-      })
-      .from(users)
-      .where(
-        and(
-          eq(users.role, "doctor"),
-          eq(users.status, "active"),
-          eq(users.onDuty, true)
-        )
-      );
-
-    for (const doc of fallbackOnDuty) {
-      if (doctorsWithClinic.has(doc.doctorId)) continue;
-      const dLat = Number(doc.dLat);
-      const dLng = Number(doc.dLng);
-      const dist = Number.isFinite(dLat) && Number.isFinite(dLng) ? haversineKm(lat, lng, dLat, dLng) : 0;
-      nearby.push({
-        doctorId: doc.doctorId,
-        name: doc.doctorName,
-        clinicId: null,
-        clinicName: `${doc.doctorName} (on duty)`,
-        distanceKm: Math.round(dist * 100) / 100,
-      });
-    }
-  }
+  // NOTE (reevaluation 2026-12): an earlier "safety fallback" that appended
+  // every on-duty doctor when the geo-box came back empty was removed. It
+  // broke the tiered dispatch contract (radius widening belongs to
+  // escalation.ts, capped at SOS_MAX_ESCALATION_ROUND) and re-offered the
+  // whole platform's doctors on every sweep of a no-coverage request.
+  // "Never dropped" is achieved by the escalation rounds, not by an
+  // unbounded ring.
 
   // Ranked by the dispatch score (audit P5), not distance alone: the score
   // blends pickup distance with each doctor's offer-acceptance history, so a

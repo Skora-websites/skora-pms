@@ -131,7 +131,9 @@ test("a receptionist's destinations are the translated staff paths", () => {
 });
 
 test("shells without a destination get an explicit null, never a bounce", () => {
-  assert.equal(PAGE_DESTINATIONS.consultationDetailPath.receptionist, null);
+  // Since the Dec 2026 boundary change receptionists may open consultation
+  // records, so their detail path is the translated URL — not null.
+  assert.equal(PAGE_DESTINATIONS.consultationDetailPath.receptionist, "/receptionist/consultations/4242");
   assert.equal(PAGE_DESTINATIONS.consultationDetailPath.patient, null);
   assert.equal(PAGE_DESTINATIONS.consultationDetailPath.super_admin, null);
   assert.equal(PAGE_DESTINATIONS.notificationsPath.super_admin, null);

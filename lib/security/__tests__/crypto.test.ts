@@ -16,6 +16,8 @@ test("legacy plain values pass through untouched", () => {
 });
 test("tampered ciphertext never decrypts", () => {
   const enc = encryptSecret("secret");
-  const tampered = "skc1:" + Buffer.from(enc.slice(6), "base64").map((b,i)=> i===0 ? b^1 : b).toString("base64");
+  const bytes = Buffer.from(enc.slice(6), "base64");
+  bytes[0] = bytes[0] ^ 1; // flip one ciphertext byte
+  const tampered = "skc1:" + bytes.toString("base64");
   assert.equal(decryptSecret(tampered), "");
 });

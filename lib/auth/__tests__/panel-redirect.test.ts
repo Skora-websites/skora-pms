@@ -42,10 +42,13 @@ test("a receptionist is bounced from every doctor-only path, even holding its mo
 
 test("nested doctor-only paths bounce too, not just the exact route", () => {
   const everything = new Set([...CLINICAL, "dashboard"]);
+  // Emergency remains doctor-only after the Dec 2026 boundary change that
+  // moved consultations to a staff-tier module permission — so the nested
+  // bounce is asserted on an emergency sub-path instead.
   assert.equal(
-    resolveDoctorPanelRedirect("/doctor/consultations/42", true, everything),
+    resolveDoctorPanelRedirect("/doctor/emergency/history", true, everything),
     "/receptionist",
-    "a consultation detail URL must bounce, not just /doctor/consultations"
+    "a nested emergency URL must bounce, not just /doctor/emergency"
   );
 });
 

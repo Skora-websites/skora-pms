@@ -91,9 +91,12 @@ async function setCoords(
   lat: number | null,
   lng: number | null
 ): Promise<void> {
-  const patch = table === users
-    ? { latitude: lat, longitude: lng, updatedAt: new Date() }
-    : { latitude: lat, longitude: lng, updatedAt: new Date() };
+  // decimal columns resolve to string in Drizzle — serialize before writing.
+  const patch = {
+    latitude: lat === null ? null : String(lat),
+    longitude: lng === null ? null : String(lng),
+    updatedAt: new Date(),
+  };
   await db.update(table).set(patch).where(eq((table as typeof users).id, id));
 }
 
@@ -110,7 +113,7 @@ test("discovery semantics survive the SQL prefilter", async () => {
     const clinicNear = await makeClinic(clinicInRadiusDoctor);
     await db
       .update(doctorClinics)
-      .set({ latitude: 18.5074, longitude: 73.8343, updatedAt: new Date() })
+      .set({ latitude: "18.5074", longitude: "73.8343", updatedAt: new Date() })
       .where(eq(doctorClinics.id, clinicNear));
     await db.update(users).set({ onDuty: true, updatedAt: new Date() }).where(eq(users.id, clinicInRadiusDoctor));
 
@@ -122,7 +125,7 @@ test("discovery semantics survive the SQL prefilter", async () => {
     // must not be lost to the prefilter (the V4-adjacent rescue path).
     await db
       .update(doctorClinics)
-      .set({ latitude: 18.7, longitude: 73.9, updatedAt: new Date() })
+      .set({ latitude: "18.7", longitude: "73.9", updatedAt: new Date() })
       .where(eq(doctorClinics.id, clinicFar));
     await setCoords(users, rescuedDoctor, 18.53, 73.85);
     await db.update(users).set({ onDuty: true, updatedAt: new Date() }).where(eq(users.id, rescuedDoctor));
