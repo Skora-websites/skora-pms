@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { CalendarDays, CalendarPlus, CheckCircle2, Video } from "lucide-react";
+import { CalendarDays, CheckCircle2, Video } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import { getPatientAppointments } from "@/lib/queries/patient";
 import { PageHeader, StatusBadge, EmptyState } from "@/components/ui/dashboard-ui";
@@ -28,12 +27,6 @@ export default async function PatientAppointmentsPage({
       <PageHeader
         title="My appointments"
         subtitle={`${appointments.length} appointment${appointments.length === 1 ? "" : "s"} in your history`}
-        action={
-          <Link href="/patient/appointments/book" className="btn-primary">
-            <CalendarPlus className="h-4 w-4" />
-            Book appointment
-          </Link>
-        }
       />
 
       {justCreated && (
@@ -50,7 +43,7 @@ export default async function PatientAppointmentsPage({
         <EmptyState
           icon={CalendarDays}
           title="No appointments found"
-          description="Once your doctor books an appointment for you, it will show up here."
+          description="Book your first visit from Find a Doctor, or contact the front desk to schedule one."
         />
       ) : (
         <div className="table-shell">

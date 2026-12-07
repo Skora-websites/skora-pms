@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getAvailableSlots } from "@/lib/queries/available-slots";
+import { getSlotBoard } from "@/lib/queries/available-slots";
 import { requireApiRole } from "@/lib/auth/guard";
 import { db, schema } from "@/lib/db";
 import { and, eq } from "drizzle-orm";
@@ -9,10 +9,12 @@ export const runtime = "nodejs";
 /**
  * GET /api/patient/available-slots?doctor_id=N&date=YYYY-MM-DD
  *
- * Returns free time slots for a doctor on a given date:
- *   - slots come from the doctor's active schedule windows (30-min increments)
- *   - booked/cancelled-excluded appointments are removed
- *   - past times are removed for today
+ * Returns the doctor's slot board for a given date:
+ *   - every 30-minute slot from the doctor's active schedule windows (or the
+ *     default OPD times), each with an `available` flag — booked and past
+ *     slots come back disabled so the UI can show them greyed out
+ *   - past times are marked unavailable for today
+ *   - holiday advisory is non-blocking
  *
  * The slot-building, the holiday advisory and the response shape all live in
  * `getAvailableSlots` (lib/queries/available-slots.ts) so the mobile mirror
@@ -44,5 +46,5 @@ export async function GET(request: NextRequest) {
     .limit(1);
   if (!doctor) return NextResponse.json({ error: "Doctor not found" }, { status: 404 });
 
-  return NextResponse.json(await getAvailableSlots(doctorId, date));
+  return NextResponse.json(await getSlotBoard(doctorId, date));
 }

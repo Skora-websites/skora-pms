@@ -12,6 +12,22 @@ export type AvailableSlots = {
   holiday: { name: string; source: string } | null;
 };
 
+/** One slot on the full board a patient sees (patient dashboard audit §4.3):
+ *  every schedule slot with its availability, so booked/past slots render
+ *  visibly disabled instead of silently disappearing. */
+export type SlotCell = {
+  time: string;
+  available: boolean;
+  /** Why the slot cannot be booked — shown as a tooltip on the disabled chip. */
+  reason: "booked" | "past" | null;
+};
+
+export type SlotBoard = {
+  slots: SlotCell[];
+  message: string | null;
+  holiday: { name: string; source: string } | null;
+};
+
 /** "h:mm AM/PM" or "HH:MM" -> minutes since midnight, or null. */
 export function parseTimeToMinutes(t: string): number | null {
   const m = t.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
@@ -175,49 +191,16 @@ export function invalidateSlotCache(): void {
   slotCache.clear();
 }
 
-/**
- * The free 30-minute slots for a doctor on a date.
- *
- * Slots come from the doctor's active schedule windows, minus
- * booked/cancelled-excluded appointments, minus past times for today, sorted
- * chronologically. Extracted so the web route (`app/api/patient/available-slots`)
- * and the mobile one share one implementation — the two must never drift on
- * what a patient is allowed to book.
- */
-export async function getAvailableSlots(doctorId: number, date: string, clinicId?: number): Promise<AvailableSlots> {
-  const ctx = await loadSlotContext(doctorId, date, clinicId);
-  const holiday = ctx.holiday;
-  const schedules = ctx.schedules;
+/** Chronological 30-minute candidate slots for a date: the doctor's active
+ *  schedule windows, or the default OPD times when no schedule rows exist
+ *  (weekday only — Sunday is handled by the callers' day-off message). */
+const DEFAULT_OPD_TIMES = [
+  "9:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
+  "12:00 PM", "12:30 PM", "2:30 PM", "3:00 PM", "3:30 PM",
+  "4:00 PM", "4:30 PM", "5:00 PM", "5:30 PM"
+];
 
-  // Shared state for both paths below. Declared before the no-schedule
-  // fallback because that path filters default times against booked slots
-  // and today's clock — referencing these after their old position threw a
-  // TDZ ReferenceError (HTTP 500) on any weekday without schedule rows.
-  const booked = new Set(ctx.booked);
-  const now = new Date();
-  const isToday = date === new Date().toLocaleDateString("en-CA");
-  const nowMin = now.getHours() * 60 + now.getMinutes();
-
-  if (schedules.length === 0) {
-    const dayOfWeek = weekdayOf(date);
-    if (dayOfWeek === 0) {
-      return { slots: [], message: "Doctor is not available on Sunday.", holiday };
-    }
-    const defaultTimes = [
-      "9:30 AM", "10:00 AM", "10:30 AM", "11:00 AM", "11:30 AM",
-      "12:00 PM", "12:30 PM", "2:30 PM", "3:00 PM", "3:30 PM",
-      "4:00 PM", "4:30 PM", "5:00 PM", "5:30 PM"
-    ];
-    const free = defaultTimes
-      .filter((slot) => !booked.has(slot))
-      .filter((slot) => {
-        if (!isToday) return true;
-        const min = parseTimeToMinutes(slot);
-        return min !== null && min > nowMin;
-      });
-    return { slots: free, message: null, holiday };
-  }
-
+function slotsFromSchedules(schedules: (typeof schema.doctorSchedules.$inferSelect)[]): string[] {
   const slots = new Set<string>();
   for (const s of schedules) {
     if (s.is24Hours) {
@@ -235,8 +218,37 @@ export async function getAvailableSlots(doctorId: number, date: string, clinicId
       }
     }
   }
+  return [...slots];
+}
 
-  const free = [...slots]
+function candidatesFor(date: string, schedules: (typeof schema.doctorSchedules.$inferSelect)[]): string[] {
+  return schedules.length === 0 ? DEFAULT_OPD_TIMES : slotsFromSchedules(schedules);
+}
+
+/**
+ * The free 30-minute slots for a doctor on a date.
+ *
+ * Slots come from the doctor's active schedule windows, minus
+ * booked/cancelled-excluded appointments, minus past times for today, sorted
+ * chronologically. Extracted so the web route (`app/api/patient/available-slots`)
+ * and the mobile one share one implementation — the two must never drift on
+ * what a patient is allowed to book.
+ */
+export async function getAvailableSlots(doctorId: number, date: string, clinicId?: number): Promise<AvailableSlots> {
+  const ctx = await loadSlotContext(doctorId, date, clinicId);
+  const holiday = ctx.holiday;
+  const schedules = ctx.schedules;
+
+  const booked = new Set(ctx.booked);
+  const isToday = date === new Date().toLocaleDateString("en-CA");
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  if (schedules.length === 0 && weekdayOf(date) === 0) {
+    return { slots: [], message: "Doctor is not available on Sunday.", holiday };
+  }
+
+  const free = candidatesFor(date, schedules)
     .filter((slot) => !booked.has(slot))
     .filter((slot) => {
       if (!isToday) return true;
@@ -248,4 +260,39 @@ export async function getAvailableSlots(doctorId: number, date: string, clinicId
     .sort((a, b) => (parseTimeToMinutes(a) ?? 0) - (parseTimeToMinutes(b) ?? 0));
 
   return { slots: free, message: null, holiday };
+}
+
+/**
+ * The FULL slot board for a doctor on a date — every schedule slot with an
+ * available flag (patient dashboard audit §4.3). The booking UI renders the
+ * whole board so unavailable slots are visibly disabled ("Already booked" /
+ * "Time has passed") instead of vanishing; `getAvailableSlots` stays the
+ * booking-time source of truth and the mobile mirror is unchanged.
+ */
+export async function getSlotBoard(doctorId: number, date: string, clinicId?: number): Promise<SlotBoard> {
+  const ctx = await loadSlotContext(doctorId, date, clinicId);
+  const holiday = ctx.holiday;
+  const schedules = ctx.schedules;
+
+  if (schedules.length === 0 && weekdayOf(date) === 0) {
+    return { slots: [], message: "Doctor is not available on Sunday.", holiday };
+  }
+
+  const booked = new Set(ctx.booked);
+  const isToday = date === new Date().toLocaleDateString("en-CA");
+  const now = new Date();
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+
+  const slots = candidatesFor(date, schedules)
+    .sort((a, b) => (parseTimeToMinutes(a) ?? 0) - (parseTimeToMinutes(b) ?? 0))
+    .map((time): SlotCell => {
+      if (booked.has(time)) return { time, available: false, reason: "booked" };
+      if (isToday) {
+        const min = parseTimeToMinutes(time);
+        if (min !== null && min <= nowMin) return { time, available: false, reason: "past" };
+      }
+      return { time, available: true, reason: null };
+    });
+
+  return { slots, message: null, holiday };
 }

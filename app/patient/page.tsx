@@ -40,7 +40,7 @@ export default async function PatientDashboardPage() {
       icon: CalendarDays,
       label: "Book Visit",
       hint: "In-clinic and video OPD",
-      href: "/patient/appointments/book",
+      href: "/patient/find-doctor",
       tone: "accent",
     },
     {
@@ -131,7 +131,7 @@ export default async function PatientDashboardPage() {
               icon={CalendarDays}
               title="No upcoming appointments"
               description="Book a visit with your doctor, or contact the front desk to schedule one."
-              action={{ href: "/patient/appointments/book", label: "Book Appointment" }}
+              action={{ href: "/patient/find-doctor", label: "Find a Doctor" }}
             />
           ) : (
             <div className="space-y-3">
