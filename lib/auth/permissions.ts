@@ -73,6 +73,12 @@ export const DOCTOR_ONLY_PATHS = [
 
 /** Module permission required for a doctor-dashboard pathname (or null). */
 export function doctorPermissionForPath(pathname: string): DoctorNavPerm | null {
+  // The no-access landing explains itself — it must never require a module,
+  // or the guard bounces the visitor back into the redirect loop it exists
+  // to break (the "/doctor" catch-all below matches every /doctor/* path).
+  if (pathname === "/doctor/no-access" || pathname.startsWith("/doctor/no-access/")) {
+    return null;
+  }
   for (const { prefix, perm } of DOCTOR_ROUTE_PERMISSIONS) {
     if (pathname === prefix || pathname.startsWith(prefix + "/")) return perm;
   }

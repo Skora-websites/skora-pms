@@ -52,9 +52,19 @@ export default async function DoctorLayout({
   if (redirected !== null) {
     // Receptionists speak /receptionist/*; keep everyone on their own prefix.
     const friendly = isReceptionistPanel ? doctorPathToReceptionist(redirected) : redirected;
-    // Avoid a redirect loop when the fallback is the page itself (e.g. a
-    // user with no permissions landing on /doctor).
-    redirect(redirected === pathname ? (isReceptionistPanel ? "/receptionist" : "/") : friendly);
+    if (redirected === pathname) {
+      // Redirect-loop escape (ERR_TOO_MANY_REDIRECTS fix): the only way the
+      // computed target equals the current page is an EMPTY permission set —
+      // firstPermittedDoctorPath fell back to the dashboard itself. Sending
+      // the visitor to their own prefix (the old escape) redirected them to
+      // the same URL forever. Land them on an in-panel explanation instead;
+      // /doctor/no-access maps to no module, so the guard cannot bounce
+      // them back here.
+      redirect(
+        isReceptionistPanel ? doctorPathToReceptionist("/doctor/no-access") : "/doctor/no-access"
+      );
+    }
+    redirect(friendly);
   }
 
   // Shared route→permission map (lib/auth/permissions.ts) — the same map the

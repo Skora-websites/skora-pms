@@ -27,7 +27,13 @@ export function DoctorPermissionGate({ perms, isReceptionist = false }: { perms:
   useEffect(() => {
     const target = resolveDoctorPanelRedirect(pathname, isReceptionist, new Set(perms));
     if (target === null) return;
-    router.replace(isReceptionist ? doctorPathToReceptionist(target) : target);
+    const friendly = isReceptionist ? doctorPathToReceptionist(target) : target;
+    // Redirect-loop escape: when the computed target IS the current page
+    // (an empty permission set falls back to the dashboard itself), replacing
+    // the URL with itself loops forever. The server layout handles that case
+    // with the /doctor/no-access landing; the gate just stands down.
+    if (friendly === pathname) return;
+    router.replace(friendly);
   }, [pathname, router, perms, isReceptionist]);
 
   return null;
