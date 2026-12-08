@@ -12,6 +12,8 @@ type UserRow = {
   role: string;
   status: string;
   createdAt: string | null;
+  /** Zero effective permissions — shown as a red "No access" badge. */
+  noPerms?: boolean;
 };
 
 /**
@@ -54,6 +56,11 @@ export function UsersList({
             <div>
               <p className="text-slate-400">Role</p>
               <p className="badge bg-slate-100 capitalize text-slate-700">{u.role.replace(/_/g, " ")}</p>
+              {u.noPerms && (
+                <p className="badge mt-1 bg-red-100 text-red-700" title="This account holds no dashboard permissions.">
+                  No access
+                </p>
+              )}
             </div>
             <div>
               <p className="text-slate-400">Phone</p>

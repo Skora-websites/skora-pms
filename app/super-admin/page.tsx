@@ -12,6 +12,7 @@ import {
   PanelsTopLeft,
   ShieldCheck,
   MailWarning,
+  ShieldAlert,
 } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import {
@@ -22,7 +23,7 @@ import {
   getTopClinics,
   getRecentTickets,
 } from "@/lib/queries/super-admin";
-import { getMailSettings } from "@/lib/queries/admin";
+import { getMailSettings, countPermissionlessStaff } from "@/lib/queries/admin";
 import { getDormantAccounts } from "@/lib/queries/analytics";
 import { StatCard, PageHeader, StatusBadge } from "@/components/ui/dashboard-ui";
 import { MiniBarChart } from "@/components/dashboard/mini-bar-chart";
@@ -32,7 +33,7 @@ export const metadata: Metadata = { title: "Dashboard · Super Admin" };
 
 export default async function SuperAdminDashboardPage() {
   await requireRole(["super_admin"]);
-  const [stats, doctors, doctorGrowth, patientGrowth, topClinics, recentTickets, dormant, mail] =
+  const [stats, doctors, doctorGrowth, patientGrowth, topClinics, recentTickets, dormant, mail, permlessStaff] =
     await Promise.all([
       getSuperAdminStats(),
       getDoctors(),
@@ -42,6 +43,7 @@ export default async function SuperAdminDashboardPage() {
       getRecentTickets(5),
       getDormantAccounts(90),
       getMailSettings(),
+      countPermissionlessStaff(),
     ]);
 
   return (
@@ -64,6 +66,24 @@ export default async function SuperAdminDashboardPage() {
             className="font-semibold text-amber-900 underline underline-offset-2 hover:text-amber-700"
           >
             Configure SMTP →
+          </Link>
+        </div>
+      )}
+
+      {/* Redirect-loop fix follow-up: a staff account with zero effective
+          permissions can open no panel at all — the receptionist case that
+          surfaced as ERR_TOO_MANY_REDIRECTS. Surface it where the person who
+          can fix it is looking, right next to the SMTP banner. */}
+      {permlessStaff > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          {permlessStaff} staff account{permlessStaff === 1 ? "" : "s"} hold no dashboard
+          permissions and cannot open any panel.
+          <Link
+            href="/super-admin/users?role=receptionist"
+            className="font-semibold text-red-900 underline underline-offset-2 hover:text-red-700"
+          >
+            Review staff access →
           </Link>
         </div>
       )}

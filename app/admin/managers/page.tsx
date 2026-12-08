@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { UserCog } from "lucide-react";
+import { ShieldAlert, UserCog } from "lucide-react";
 import { requireAdminTier } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import {
@@ -8,6 +8,7 @@ import {
   listManagerUsersInScope,
   listScopedClinics,
   scopeOrSentinel,
+  filterPermissionlessStaff,
 } from "@/lib/queries/admin";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { ManagerForm, ManagerList } from "./managers-client";
@@ -42,12 +43,24 @@ export default async function AdminManagersPage() {
   const managerUsers = managerUserRows.map((m) => ({ ...m, email: m.email ?? "" }));
   const clinicNames = new Map(clinics.map((c) => [c.id, c.clinicName]));
 
+  // Zero-permission managers (redirect-loop fix follow-up): badge any active
+  // manager whose account resolves to no effective grant.
+  const permissionlessIds = await filterPermissionlessStaff(managerUserRows.map((m) => m.id));
+
   return (
     <div>
       <PageHeader
         title="Managers"
         subtitle="Assign managers to clinics — they see only the clinics you give them"
       />
+
+      {permissionlessIds.size > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          {permissionlessIds.size} manager{permissionlessIds.size === 1 ? "" : "s"} below hold no
+          dashboard permissions and cannot open any panel — grant them modules.
+        </div>
+  )}
 
       <ManagerForm clinics={clinics} managerUsers={managerUsers} />
 
@@ -70,6 +83,7 @@ export default async function AdminManagersPage() {
           }))}
           catalog={catalog}
           permsByManagerId={permsByManagerId}
+          permissionlessIds={permissionlessIds}
         />
       )}
     </div>

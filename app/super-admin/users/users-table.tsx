@@ -21,6 +21,8 @@ type UserRow = {
   status: string;
   createdAt: string | null;
   trialEndsAt?: string | null;
+  /** Zero effective permissions — the account can open no dashboard panel. */
+  noPerms?: boolean;
 };
 
 function UserForm({
@@ -227,7 +229,17 @@ export function UsersTable({
                   </div>
                 </td>
                 <td>
-                  <span className="badge bg-slate-100 capitalize text-slate-700">{u.role.replace(/_/g, " ")}</span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="badge bg-slate-100 capitalize text-slate-700">{u.role.replace(/_/g, " ")}</span>
+                    {u.noPerms && (
+                      <span
+                        className="badge bg-red-100 text-red-700"
+                        title="This account holds no dashboard permissions — it cannot open any panel. Assign modules or a role with grants."
+                      >
+                        No access
+                      </span>
+                    )}
+                  </div>
                 </td>
                 <td>{u.phone ?? "—"}</td>
                 <td><StatusBadge status={u.status} /></td>

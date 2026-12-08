@@ -92,6 +92,7 @@ export function ManagerList({
   assignments,
   catalog,
   permsByManagerId,
+  permissionlessIds,
 }: {
   assignments: {
     id: number;
@@ -104,6 +105,9 @@ export function ManagerList({
   }[];
   catalog: ManagerModuleCatalog;
   permsByManagerId: Map<number, Set<string>>;
+  /** Managers whose account resolves to NO effective permission (role or
+      direct) — they can open no panel; badge them for the owner. */
+  permissionlessIds: Set<number>;
 }) {
   const [, unassignAction, unassignPending] = useActionState(unassignManager, initial);
 
@@ -123,6 +127,14 @@ export function ManagerList({
                 {!a.isActive && (
                   <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-400">
                     Removed
+                  </span>
+                )}
+                {a.isActive && permissionlessIds.has(a.managerId) && (
+                  <span
+                    className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700"
+                    title="This manager holds no dashboard permissions — they cannot open any panel."
+                  >
+                    No access
                   </span>
                 )}
               </p>

@@ -307,6 +307,56 @@ export const listScopedSchedules = cache(async (clinicIds: number[]): Promise<Sc
 
 const USER_MODEL_CONST = "App\\Models\\User";
 
+/**
+ * SQL predicate: the user row holds NO effective permission — neither a
+ * direct model_has_permissions grant nor any permission through an assigned
+ * role. This is exactly the state that used to strand staff on the public
+ * site or loop /receptionist forever (redirect-loop fix): a dashboard user
+ * with zero grants can open nothing, so the misconfiguration must be visible
+ * to whoever can fix it (super admin / clinic owner).
+ */
+const ZERO_EFFECTIVE_PERMS_SQL = sql`NOT EXISTS (
+  SELECT 1 FROM model_has_permissions mhp
+   WHERE mhp.model_id = ${users.id} AND mhp.model_type = ${USER_MODEL_CONST}
+) AND NOT EXISTS (
+  SELECT 1 FROM model_has_roles mhr
+   JOIN role_has_permissions rhp ON rhp.role_id = mhr.role_id
+   WHERE mhr.model_id = ${users.id} AND mhr.model_type = ${USER_MODEL_CONST}
+)`;
+
+/**
+ * Which of the given staff user ids hold no effective permission.
+ * Set-based (one query), so staff pages can badge the broken rows cheaply.
+ */
+export const filterPermissionlessStaff = cache(
+  async (userIds: number[]): Promise<Set<number>> => {
+    if (userIds.length === 0) return new Set();
+    const rows = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, userIds), ZERO_EFFECTIVE_PERMS_SQL));
+    return new Set(rows.map((r) => r.id));
+  }
+);
+
+/**
+ * Platform-wide count of ACTIVE doctor/manager/receptionist accounts with
+ * zero effective permissions — the super-admin dashboard banner's number.
+ */
+export const countPermissionlessStaff = cache(async (): Promise<number> => {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users)
+    .where(
+      and(
+        inArray(users.role, ["doctor", "manager", "receptionist"]),
+        eq(users.status, "active"),
+        ZERO_EFFECTIVE_PERMS_SQL
+      )
+    );
+  return Number(row?.count ?? 0);
+});
+
 export type PracticeStaffRow = {
   id: number;
   name: string;

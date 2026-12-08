@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Users } from "lucide-react";
+import { ShieldAlert, Users } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import { getUsers, getUsersCount } from "@/lib/queries/super-admin";
+import { filterPermissionlessStaff } from "@/lib/queries/admin";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { UsersTable } from "./users-table";
 
@@ -37,9 +38,29 @@ export default async function UsersPage({
     trialEndsAt: u.trialEndsAt ? u.trialEndsAt.toISOString() : null,
   }));
 
+  // Zero-permission staff (redirect-loop fix follow-up): a doctor, manager or
+  // receptionist with no effective grant can open nothing — badge the broken
+  // rows here so the super admin sees the misconfiguration at a glance.
+  const staffIds = rows
+    .filter((u) => ["doctor", "manager", "receptionist"].includes(u.role))
+    .map((u) => u.id);
+  const permlessIds = await filterPermissionlessStaff(staffIds);
+  const flagged = rows.filter((u) => permlessIds.has(u.id));
+
   return (
     <div>
       <PageHeader title="Manage users" subtitle={`${total} accounts in the platform`} />
+
+      {flagged.length > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          {flagged.length} staff account{flagged.length === 1 ? "" : "s"} on this page hold
+          no dashboard permissions and cannot open any panel
+          {" — "}
+          {flagged.slice(0, 3).map((u) => u.name).join(", ")}
+          {flagged.length > 3 ? ` and ${flagged.length - 3} more` : ""}.
+        </div>
+      )}
 
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="flex flex-wrap gap-2">
@@ -67,7 +88,10 @@ export default async function UsersPage({
       {users.length === 0 ? (
         <EmptyState icon={Users} title="No users found" description="Try adjusting your filters." />
       ) : (
-        <UsersTable users={rows} currentUserId={me.id} />
+        <UsersTable
+          users={rows.map((u) => ({ ...u, noPerms: permlessIds.has(u.id) }))}
+          currentUserId={me.id}
+        />
       )}
 
       {/* Pagination */}

@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { Stethoscope, UserCog, Users } from "lucide-react";
+import { ShieldAlert, Stethoscope, UserCog, Users } from "lucide-react";
 import { requireAdminTier } from "@/lib/auth/guard";
 import {
   listAllReceptionistsWithAnchor,
   listClinicMembers,
   listScopedClinicNames,
   scopeOrSentinel,
+  filterPermissionlessStaff,
 } from "@/lib/queries/admin";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { PageHeader, EmptyState, StatusBadge } from "@/components/ui/dashboard-ui";
@@ -49,6 +50,16 @@ export default async function AdminStaffPage() {
   const anchorNameByDoctor = new Map<number, string>();
   for (const m of memberRows) anchorNameByDoctor.set(m.doctorId, m.name);
 
+  // Zero-permission staff (redirect-loop fix follow-up): badge any doctor
+  // member or receptionist whose account resolves to no dashboard grant —
+  // they log in and can open nothing.
+  const staffIds = [
+    ...memberRows.map((m) => m.doctorId),
+    ...scopedReceptionists.map((r) => r.id),
+  ];
+  const permlessIds = await filterPermissionlessStaff(staffIds);
+  const permlessCount = staffIds.filter((id) => permlessIds.has(id)).length;
+
   const memberByClinic = new Map<number, typeof memberRows>();
   for (const m of memberRows) {
     const list = memberByClinic.get(m.clinicId) ?? [];
@@ -63,6 +74,14 @@ export default async function AdminStaffPage() {
         subtitle={`Doctors and staff across ${clinics.length} clinic${clinics.length === 1 ? "" : "s"}`}
         action={isOwner ? <AddStaffButtons clinics={clinics.map((c) => ({ id: c.id, clinicName: c.clinicName }))} /> : undefined}
       />
+
+      {permlessCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          {permlessCount} staff account{permlessCount === 1 ? "" : "s"} below hold no dashboard
+          permissions and cannot open any panel — assign them a role with grants.
+        </div>
+      )}
 
       {/* Doctors grouped per clinic */}
       <section className="space-y-4">
@@ -118,6 +137,14 @@ export default async function AdminStaffPage() {
                             </div>
                           </div>
                           <div className="flex items-center gap-2">
+                            {permlessIds.has(m.doctorId) && (
+                              <span
+                                className="badge bg-red-100 text-red-700"
+                                title="This account holds no dashboard permissions — it cannot open any panel."
+                              >
+                                No access
+                              </span>
+                            )}
                             <StatusBadge status={m.status ?? "active"} />
                             {isOwner && !isClinicOwner && (
                               <RemoveDoctorButton clinicId={clinic.id} doctorId={m.doctorId} />
@@ -181,7 +208,17 @@ export default async function AdminStaffPage() {
                     </td>
                     <td className="text-slate-500">{formatDate(r.createdAt)}</td>
                     <td>
-                      <StatusBadge status={r.status ?? "active"} />
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {permlessIds.has(r.id) && (
+                          <span
+                            className="badge bg-red-100 text-red-700"
+                            title="This account holds no dashboard permissions — it cannot open any panel."
+                          >
+                            No access
+                          </span>
+                        )}
+                        <StatusBadge status={r.status ?? "active"} />
+                      </div>
                     </td>
                     <td>
                       {isOwner ? (

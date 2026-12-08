@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Users } from "lucide-react";
+import { ShieldAlert, Users } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/queries/doctor";
-import { listPracticeReceptionists, listPracticeRoleOptions, listRoleAssignments } from "@/lib/queries/admin";
+import { listPracticeReceptionists, listPracticeRoleOptions, listRoleAssignments, filterPermissionlessStaff } from "@/lib/queries/admin";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { initials, formatDate } from "@/lib/utils";
 import { StaffForm } from "./staff-form";
@@ -32,6 +32,11 @@ export default async function StaffPage() {
     }
   }
 
+  // Zero-permission staff (redirect-loop fix follow-up): a team member whose
+  // account resolves to no dashboard grant can open nothing after login.
+  const permlessIds = await filterPermissionlessStaff(staff.map((s) => s.id));
+  const permlessCount = staff.filter((s) => permlessIds.has(s.id)).length;
+
   return (
     <div>
       <PageHeader
@@ -39,6 +44,14 @@ export default async function StaffPage() {
         subtitle="Team members linked to your practice"
         action={<StaffForm practiceRoles={practiceRoles} />}
       />
+
+      {permlessCount > 0 && (
+        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
+          <ShieldAlert className="h-4 w-4 shrink-0" />
+          {permlessCount} team member{permlessCount === 1 ? "" : "s"} below hold no dashboard
+          permissions and cannot open any panel — assign them a role with grants.
+        </div>
+      )}
 
       {staff.length === 0 ? (
         <EmptyState
@@ -55,7 +68,17 @@ export default async function StaffPage() {
                   {initials(s.name)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-ink">{s.name}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 truncate font-semibold text-ink">
+                    {s.name}
+                    {permlessIds.has(s.id) && (
+                      <span
+                        className="badge bg-red-100 text-red-700"
+                        title="This account holds no dashboard permissions — it cannot open any panel."
+                      >
+                        No access
+                      </span>
+                    )}
+                  </p>
                   <p className="truncate text-xs capitalize text-slate-400">
                     {roleOfStaff.get(s.id) ?? s.role}
                   </p>
