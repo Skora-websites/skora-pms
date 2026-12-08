@@ -31,10 +31,16 @@ export function OnboardingChecklist({
   steps: OnboardingStep[];
   businessName: string;
 }) {
-  const [dismissed, setDismissed] = useState<boolean | null>(() => {
-    if (typeof window === "undefined") return null;
-    return window.localStorage.getItem(DISMISS_KEY) === "1";
-  });
+  // Mounted pattern: the initializer MUST NOT read localStorage — on the
+  // server it evaluates to null (card hidden) while the client's first
+  // render would see a real value and render the card, tripping React's
+  // hydration mismatch #418 on /admin (the card tree regenerated on the
+  // client every load). Null ⇒ hidden until the effect reads the flag.
+  const [dismissed, setDismissed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setDismissed(window.localStorage.getItem(DISMISS_KEY) === "1");
+  }, []);
 
   // Avoid a flash: render nothing until localStorage has been read.
   if (dismissed === null || dismissed) return null;
