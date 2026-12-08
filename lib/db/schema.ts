@@ -1803,6 +1803,11 @@ export const businessRegistrations = mysqlTable("business_registrations", {
   clinicAddress: varchar("clinic_address", { length: 500 }).notNull(),
   clinicPhone: varchar("clinic_phone", { length: 20 }).notNull(),
   doctorsCount: int("doctors_count"),
+  /** "Is also a Doctor" (owner audit §3.2): the applicant also practices at
+      their own clinic — approval creates a bookable owner-doctor. */
+  ownerIsDoctor: boolean("owner_is_doctor").default(false).notNull(),
+  ownerSpecialization: varchar("owner_specialization", { length: 255 }),
+  ownerQualification: varchar("owner_qualification", { length: 255 }),
   message: text("message"),
   status: mysqlEnum("status", ["pending", "approved", "rejected"])
     .default("pending")

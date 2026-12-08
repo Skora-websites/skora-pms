@@ -305,6 +305,14 @@ export async function approveBusinessRegistration(
   formData.set("clinic_name", request.clinicName);
   formData.set("clinic_address", request.clinicAddress);
   formData.set("clinic_phone", request.clinicPhone);
+  // Owner audit §3.2: a registration that declared "Is also a Doctor" is
+  // approved into a bookable owner-doctor (users.is_also_doctor + Doctor
+  // role + clinical-core permissions), not a plain admin account.
+  if (request.ownerIsDoctor) {
+    formData.set("owner_is_doctor", "on");
+    if (request.ownerSpecialization) formData.set("owner_specialization", request.ownerSpecialization);
+    if (request.ownerQualification) formData.set("owner_qualification", request.ownerQualification);
+  }
 
   const result = await createBusinessOwner({ error: null }, formData);
   if (result.error) return result;

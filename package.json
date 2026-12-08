@@ -13,6 +13,7 @@
     "db:check": "node scripts/check-db-schema.mjs",
     "check:storage": "node scripts/check-storage-guard.mjs",
     "check:permissions": "node scripts/check-permissions.mjs",
+    "check:nav": "node scripts/check-nav-visibility.mjs",
     "check:links": "node scripts/check-shell-links.mjs",
     "test": "node scripts/run-tests.mjs",
     "test:watch": "node scripts/run-tests.mjs --watch",

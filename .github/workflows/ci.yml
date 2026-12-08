@@ -48,6 +48,9 @@ jobs:
       - name: Verify Permission Catalog
         run: node scripts/check-permissions.mjs
 
+      - name: Verify Nav Visibility vs Route Enforcement
+        run: node scripts/check-nav-visibility.mjs
+
       - name: Verify Navigation & Route Links
         run: node scripts/check-shell-links.mjs
 

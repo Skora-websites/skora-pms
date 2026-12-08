@@ -65,6 +65,10 @@ export const DOCTOR_ONLY_PATHS = [
   "/doctor/emergency",
   "/doctor/consult-pdf",
   "/doctor/reference",
+  // Refill requests are the doctor's own clinical queue (nav marks it
+  // doctorOnly) — without this entry a receptionist holding the dashboard
+  // module could still open /receptionist/refills by direct URL.
+  "/doctor/refills",
 ];
 
 /** Module permission required for a doctor-dashboard pathname (or null). */

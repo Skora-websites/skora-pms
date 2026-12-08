@@ -753,6 +753,11 @@ export type BusinessRegistrationRow = {
   clinicAddress: string;
   clinicPhone: string;
   doctorsCount: number | null;
+  /** "Is also a Doctor" (owner audit §3.2) — approval mints a bookable
+      owner-doctor account for these requests. */
+  ownerIsDoctor: boolean;
+  ownerSpecialization: string | null;
+  ownerQualification: string | null;
   message: string | null;
   status: "pending" | "approved" | "rejected";
   createdAt: Date | null;
@@ -770,6 +775,9 @@ export const listBusinessRegistrations = cache(async (): Promise<BusinessRegistr
       clinicAddress: businessRegistrations.clinicAddress,
       clinicPhone: businessRegistrations.clinicPhone,
       doctorsCount: businessRegistrations.doctorsCount,
+      ownerIsDoctor: businessRegistrations.ownerIsDoctor,
+      ownerSpecialization: businessRegistrations.ownerSpecialization,
+      ownerQualification: businessRegistrations.ownerQualification,
       message: businessRegistrations.message,
       status: businessRegistrations.status,
       createdAt: businessRegistrations.createdAt,

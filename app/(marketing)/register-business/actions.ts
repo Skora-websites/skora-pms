@@ -30,6 +30,11 @@ export async function submitBusinessRegistration(
   const clinicAddress = String(formData.get("clinic_address") ?? "").trim();
   const clinicPhone = String(formData.get("clinic_phone") ?? "").trim();
   const doctorsCountRaw = String(formData.get("doctors_count") ?? "").trim();
+  // Owner audit §3.2: "Is also a Doctor" — the applicant also practices at
+  // their own clinic; approval will mint a bookable owner-doctor account.
+  const ownerIsDoctor = String(formData.get("owner_is_doctor") ?? "") === "on";
+  const ownerSpecialization = String(formData.get("owner_specialization") ?? "").trim();
+  const ownerQualification = String(formData.get("owner_qualification") ?? "").trim();
   const message = String(formData.get("message") ?? "").trim();
 
   const parsed = businessRegistrationSchema.safeParse({
@@ -41,6 +46,9 @@ export async function submitBusinessRegistration(
     clinicAddress,
     clinicPhone,
     doctorsCount: doctorsCountRaw === "" ? undefined : doctorsCountRaw,
+    ownerIsDoctor,
+    ownerSpecialization: ownerSpecialization || undefined,
+    ownerQualification: ownerQualification || undefined,
     message: message || undefined,
   });
   if (!parsed.success) {
@@ -67,6 +75,9 @@ export async function submitBusinessRegistration(
         clinicAddress: data.clinicAddress,
         clinicPhone: data.clinicPhone,
         doctorsCount: data.doctorsCount ?? null,
+        ownerIsDoctor: data.ownerIsDoctor ?? false,
+        ownerSpecialization: data.ownerSpecialization ?? null,
+        ownerQualification: data.ownerQualification ?? null,
         message: data.message ?? null,
         status: "pending",
         createdAt: now,
@@ -106,6 +117,11 @@ export async function submitBusinessRegistration(
             `Business: ${data.businessName}\n` +
             `Clinic: ${data.clinicName}, ${data.clinicAddress}, ${data.clinicPhone}\n` +
             `Doctors: ${data.doctorsCount ?? "—"}\n` +
+            `Owner is also a doctor: ${data.ownerIsDoctor ? "Yes" : "No"}` +
+            (data.ownerIsDoctor
+              ? ` (${data.ownerSpecialization ?? "specialization not given"}, ${data.ownerQualification ?? "qualification not given"})`
+              : "") +
+            `\n` +
             `Message: ${data.message || "—"}`,
         }).catch(() => undefined);
       }

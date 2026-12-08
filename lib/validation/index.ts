@@ -80,6 +80,20 @@ export const businessRegistrationSchema = z.object({
     .min(1, "Number of doctors must be at least 1")
     .max(500, "Number of doctors must be at most 500")
     .optional(),
+  // "Is also a Doctor" (owner audit §3.2): the applicant also practices at
+  // their own clinic. Specialization/qualification are only meaningful when
+  // the flag is set, and stay optional either way.
+  ownerIsDoctor: z.boolean().optional().default(false),
+  ownerSpecialization: z
+    .string()
+    .trim()
+    .max(255, "Specialization must be at most 255 characters")
+    .optional(),
+  ownerQualification: z
+    .string()
+    .trim()
+    .max(255, "Qualification must be at most 255 characters")
+    .optional(),
   message: z.string().trim().max(2000, "Message must be at most 2000 characters").optional(),
 });
 

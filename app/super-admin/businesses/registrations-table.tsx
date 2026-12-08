@@ -59,8 +59,23 @@ export function RegistrationQueue({ rows }: { rows: BusinessRegistrationRow[] })
                   )}
                 </td>
                 <td>
-                  <p className="text-sm text-ink">{r.ownerName}</p>
+                  <p className="flex items-center gap-1.5 text-sm text-ink">
+                    {r.ownerName}
+                    {r.ownerIsDoctor && (
+                      <span
+                        className="inline-flex items-center rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-800"
+                        title="This applicant is also a doctor — approval creates a bookable owner-doctor account"
+                      >
+                        Doctor-owner
+                      </span>
+                    )}
+                  </p>
                   <p className="text-xs text-slate-400">{r.ownerEmail}</p>
+                  {r.ownerIsDoctor && (r.ownerSpecialization || r.ownerQualification) && (
+                    <p className="text-xs text-slate-400">
+                      {[r.ownerSpecialization, r.ownerQualification].filter(Boolean).join(" · ")}
+                    </p>
+                  )}
                   <p className="text-xs text-slate-400">{r.ownerPhone ?? "—"}</p>
                 </td>
                 <td className="text-slate-500">{r.doctorsCount ?? "—"}</td>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { Building2, CheckCircle2 } from "lucide-react";
 import { submitBusinessRegistration } from "./actions";
 
@@ -17,6 +17,9 @@ function Required({ label, htmlFor }: { label: string; htmlFor: string }) {
 
 export function RegisterBusinessForm() {
   const [state, formAction, pending] = useActionState(submitBusinessRegistration, initialState);
+  // "Is also a Doctor" (owner audit §3.2) — reveals the specialization and
+  // qualification fields so the approved owner becomes a bookable doctor.
+  const [alsoDoctor, setAlsoDoctor] = useState(false);
 
   return (
     <div className="rounded-3xl border border-brand-900/10 bg-white p-8 shadow-soft">
@@ -67,6 +70,40 @@ export function RegisterBusinessForm() {
                 <input id="doctors_count" name="doctors_count" type="number" min={1} max={500} placeholder="e.g. 3" className="input mt-1" />
               </div>
             </div>
+
+            {/* Is also a Doctor (owner audit §3.2) — same flag the super-admin
+                onboarding form sets; approval creates a bookable owner-doctor. */}
+            <label htmlFor="owner_is_doctor" className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm text-slate-700">
+              <input
+                id="owner_is_doctor"
+                name="owner_is_doctor"
+                type="checkbox"
+                checked={alsoDoctor}
+                onChange={(e) => setAlsoDoctor(e.target.checked)}
+                className="mt-0.5 h-4 w-4 accent-brand-700"
+              />
+              <span>
+                <span className="font-semibold text-ink">I am also a doctor</span> — I will see
+                patients at my own clinic and should be bookable there.
+              </span>
+            </label>
+
+            {alsoDoctor && (
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="owner_specialization" className="label">
+                    Specialization <span className="text-xs font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input id="owner_specialization" name="owner_specialization" maxLength={255} placeholder="e.g. General Medicine" className="input mt-1" />
+                </div>
+                <div>
+                  <label htmlFor="owner_qualification" className="label">
+                    Qualification <span className="text-xs font-normal text-slate-400">(optional)</span>
+                  </label>
+                  <input id="owner_qualification" name="owner_qualification" maxLength={255} placeholder="e.g. MBBS, MD" className="input mt-1" />
+                </div>
+              </div>
+            )}
           </fieldset>
 
           <fieldset className="space-y-4">
