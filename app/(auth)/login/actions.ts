@@ -181,7 +181,10 @@ export async function requestLoginOtp(
           "Email delivery is not configured yet, so we could not send your code. Please contact support — the site administrator can enable it under Email Setup.",
       };
     }
-    return { error: "We could not send the code email right now. Please try again in a moment." };
+    const detail = mail.error ? ` (SMTP: ${mail.error.slice(0, 140)})` : "";
+    return {
+      error: `We could not send the code email right now${detail}. Please try again in a moment — if it keeps failing, the site administrator should check Super Admin → Email Setup.`,
+    };
   }
 
   // Delivered — invalidate every OTHER unused OTP for this email.

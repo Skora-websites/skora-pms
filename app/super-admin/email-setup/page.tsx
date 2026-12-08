@@ -45,8 +45,25 @@ export default async function EmailSetupPage() {
             </span>
             <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Sender identity</h2>
           </div>
+          {/* The effective sender resolves as: SMTP form's From fields FIRST,
+              Company Settings as fallback (mail audit: the old copy claimed
+              emails come from the company identity, so updates to it looked
+              like they "did nothing" whenever the SMTP From was set). */}
+          <div className="mt-3 rounded-xl border border-brand-100 bg-brand-50/60 px-4 py-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Effective sender</p>
+            <p className="mt-1 text-sm font-semibold text-ink">
+              {mail?.fromName || company?.companyName || "SkoraCare"}{" "}
+              &lt;{mail?.fromAddress || company?.companyEmail1 || "not configured"}&gt;
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
+              Source: {mail?.fromAddress ? "SMTP settings (From / From name above — these override Company)" : "Company Settings fallback"}.
+              {" "}
+              Many providers (Gmail, SendGrid, SES…) also require this address to be a
+              verified sender, or they reject the message.
+            </p>
+          </div>
           <p className="mt-2 text-sm text-slate-500">
-            Emails are sent from the company sender identity configured in Settings.
+            Company fallback identity, used only when the SMTP From fields above are empty:
           </p>
           <div className="mt-5 space-y-3 text-sm">
             {[

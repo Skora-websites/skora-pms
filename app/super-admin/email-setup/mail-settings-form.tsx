@@ -67,9 +67,9 @@ export function MailSettingsForm({
         <div>
           <label htmlFor="mail_encryption" className="label">Encryption</label>
           <select id="mail_encryption" name="encryption" defaultValue={mail?.encryption ?? "tls"} className="input">
-            <option value="">None</option>
-            <option value="tls">TLS</option>
-            <option value="ssl">SSL</option>
+            <option value="">None (plain — not recommended)</option>
+            <option value="tls">STARTTLS — use with port 587</option>
+            <option value="ssl">SSL/TLS (implicit) — use with port 465</option>
           </select>
         </div>
         <div className="sm:col-span-2">

@@ -63,7 +63,10 @@ export async function sendSignupOtp(
 
   if (!mail.ok) {
     // Roll the fresh (undelivered) OTP back so the previous one — if any —
-    // remains usable, and tell the user plainly what happened.
+    // remains usable, and tell the user plainly what happened. The SMTP
+    // reply line is included: "550 sender not verified"-style errors are
+    // exactly what the admin needs to see to fix Email Setup (mail audit:
+    // the generic message hid every misconfiguration).
     await db.delete(registrationOtps).where(eq(registrationOtps.id, newOtpRowId));
     if (mail.reason === "not_configured") {
       return {
@@ -71,9 +74,9 @@ export async function sendSignupOtp(
           "Email delivery is not configured yet, so we could not send your OTP. Please contact support — the site administrator can enable it under Email Setup.",
       };
     }
+    const detail = mail.error ? ` (SMTP: ${mail.error.slice(0, 140)})` : "";
     return {
-      error:
-        "We could not send the OTP email right now. Please try again in a moment — if it keeps failing, contact support.",
+      error: `We could not send the OTP email right now${detail}. Please try again in a moment — if it keeps failing, the site administrator should check Super Admin → Email Setup.`,
     };
   }
 

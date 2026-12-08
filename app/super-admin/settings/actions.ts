@@ -10,7 +10,7 @@ import { MAX_BRAND_BYTES } from "@/lib/config";
 import { audit } from "@/lib/security/audit-log";
 import { encryptSecret } from "@/lib/security/crypto";
 
-import { sendMail } from "@/lib/mail/send";
+import { sendMailDetailed } from "@/lib/mail/send";
 
 import { saveUploadedImage, deleteStoredUpload } from "@/lib/uploads/media";
 
@@ -70,7 +70,13 @@ export async function saveMailSettings(
   return { error: null };
 }
 
-/** Send a test email using the saved SMTP config to verify it works. */
+/** Send a test email using the saved SMTP config to verify it works.
+ *
+ * Uses sendMailDetailed (NOT the fire-and-forget sendMail): the wrapper
+ * catches every SMTP error internally, so a failed test used to report
+ * "Test email sent!" while nothing left the server — the exact reason a
+ * broken SMTP went undiagnosed (mail audit: the test button lied). The real
+ * SMTP reply is surfaced to the admin here. */
 export async function testMailSettings(): Promise<AdminActionResult> {
   const admin = await requireAdmin();
   const [mail] = await db.select().from(mailSettings).limit(1);
@@ -79,18 +85,20 @@ export async function testMailSettings(): Promise<AdminActionResult> {
   const to = admin.email;
   if (!to) return { error: "Your account has no email address to send the test to." };
 
-  try {
-    await sendMail({
-      to,
-      subject: "SkoraCares — SMTP test successful",
-      text: `Hi ${admin.name},\n\nThis is a test email from the SkoraCares platform. Your SMTP configuration is working correctly.\n\n— SkoraCares`,
-    });
-  } catch (err) {
-    console.error("SMTP test failed:", err);
-    return { error: `SMTP test failed: ${err instanceof Error ? err.message : "unknown error"}` };
+  const result = await sendMailDetailed({
+    to,
+    subject: "SkoraCares — SMTP test successful",
+    text: `Hi ${admin.name},\n\nThis is a test email from the SkoraCares platform. Your SMTP configuration is working correctly.\n\n— SkoraCares`,
+  });
+  if (!result.ok) {
+    const detail = result.error ?? result.reason;
+    void audit.settingsUpdated(admin.id, { action: "mail_settings_test", ok: false, detail });
+    return {
+      error: `SMTP test failed: ${detail}. Check host/port/encryption, the account credentials, and that the From address is a verified sender with your provider.`,
+    };
   }
 
-  void audit.settingsUpdated(admin.id, { action: "mail_settings_test" });
+  void audit.settingsUpdated(admin.id, { action: "mail_settings_test", ok: true });
   return { error: null };
 }
 
