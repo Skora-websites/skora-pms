@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { Loader2, Mail, Save, ShieldCheck } from "lucide-react";
+import { Loader2, Mail, Save, ShieldCheck, Stethoscope } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { saveMailSettings, testMailSettings } from "../settings/actions";
+import { diagnoseMailSettings, saveMailSettings, testMailSettings } from "../settings/actions";
 
 const initialState = { error: null as string | null };
 
@@ -24,6 +24,8 @@ export function MailSettingsForm({
   const [state, formAction, pending] = useActionState(saveMailSettings, initialState);
   const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [testPending, startTest] = useTransition();
+  const [diagnosis, setDiagnosis] = useState<Awaited<ReturnType<typeof diagnoseMailSettings>> | null>(null);
+  const [diagPending, startDiag] = useTransition();
   const router = useRouter();
 
   useEffect(() => {
@@ -39,6 +41,13 @@ export function MailSettingsForm({
       const res = await testMailSettings();
       if (res?.error) setTestMsg({ ok: false, text: res.error });
       else setTestMsg({ ok: true, text: "Test email sent! Check your inbox." });
+    });
+  }
+
+  function handleDiagnose() {
+    setDiagnosis(null);
+    startDiag(async () => {
+      setDiagnosis(await diagnoseMailSettings());
     });
   }
 
@@ -104,6 +113,15 @@ export function MailSettingsForm({
       <div className="mt-6 flex flex-wrap items-center justify-end gap-3">
         <button
           type="button"
+          onClick={handleDiagnose}
+          disabled={diagPending}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-800 disabled:opacity-60"
+        >
+          {diagPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Stethoscope className="h-4 w-4" />}
+          {diagPending ? "Running…" : "Run handshake diagnostic"}
+        </button>
+        <button
+          type="button"
           onClick={handleTest}
           disabled={testPending}
           className="inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-800 disabled:opacity-60"
@@ -116,6 +134,23 @@ export function MailSettingsForm({
           {pending ? "Saving…" : "Save settings"}
         </button>
       </div>
+
+      {diagnosis && (
+        <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <p className="text-sm font-semibold text-ink">
+            {diagnosis.failedAt
+              ? `Handshake FAILS at stage: ${diagnosis.failedAt}`
+              : "Handshake complete — SMTP server accepts this config"}
+          </p>
+          <ol className="mt-2 space-y-1 font-mono text-[11px] text-slate-600">
+            {diagnosis.stages.map((s, i) => (
+              <li key={i} className={s.ok ? "" : "text-red-600 font-semibold"}>
+                {s.ok ? "✓" : "✗"} {s.stage}: {s.detail}
+              </li>
+            ))}
+          </ol>
+        </div>
+      )}
     </form>
   );
 }

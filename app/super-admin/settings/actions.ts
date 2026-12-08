@@ -11,6 +11,7 @@ import { audit } from "@/lib/security/audit-log";
 import { encryptSecret } from "@/lib/security/crypto";
 
 import { sendMailDetailed } from "@/lib/mail/send";
+import { diagnoseSmtp, type SmtpDiagnosis } from "@/lib/mail/diagnose";
 
 import { saveUploadedImage, deleteStoredUpload } from "@/lib/uploads/media";
 
@@ -177,4 +178,15 @@ export async function saveCompanySettings(
 
   revalidatePath("/super-admin/settings");
   return { error: null };
+}
+
+/**
+ * Staged SMTP handshake diagnostic (mail audit round 3): walks connect →
+ * greeting → EHLO → STARTTLS → AUTH → MAIL FROM and reports exactly which
+ * stage breaks, so "SMTP not working" becomes a precise fix. Super-admin
+ * only; never sends mail.
+ */
+export async function diagnoseMailSettings(): Promise<SmtpDiagnosis> {
+  await requireAdmin();
+  return diagnoseSmtp();
 }
