@@ -54,6 +54,15 @@ export default async function AdminShopPage({
         subtitle={`${data.total} medicine${data.total === 1 ? "" : "s"} · ${totalUnits} unit${totalUnits === 1 ? "" : "s"} available${outOfStock > 0 ? ` · ${outOfStock} out of stock` : ""}`}
       />
 
+      <div className="mb-4">
+        <Link
+          href="/admin/shop/manage"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-teal-600 px-3 py-2 text-sm font-medium text-white hover:bg-teal-700"
+        >
+          Manage catalog (live, shared with the mobile app)
+        </Link>
+      </div>
+
       <div className="mb-6 flex flex-wrap items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 shadow-sm">
         <form className="relative min-w-[240px] flex-1" action="/admin/shop">
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

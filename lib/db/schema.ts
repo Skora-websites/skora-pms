@@ -88,7 +88,7 @@ export const users = mysqlTable(
     /** Purchased package id (e.g. "package-2") — NULL while on trial/legacy. */
     packageId: varchar("package_id", { length: 50 }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("users_email_unique").on(t.email),
@@ -199,7 +199,7 @@ export const personalAccessTokens = mysqlTable(
     lastUsedAt: timestamp("last_used_at"),
     expiresAt: timestamp("expires_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("personal_access_tokens_token_unique").on(t.token),
@@ -266,7 +266,7 @@ export const packagePayments = mysqlTable(
     /** Access expiry extended to (paid rows only) — informational. */
     accessUntil: timestamp("access_until"),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("package_payments_user_id_index").on(t.userId),
@@ -289,7 +289,7 @@ export const notifications = mysqlTable(
     link: varchar("link", { length: 255 }),
     read: boolean("is_read").default(false),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("notifications_user_id_index").on(t.userId),
@@ -342,7 +342,7 @@ export const deviceTokens = mysqlTable(
     /** Opaque provider token; unique so re-registering can't duplicate an alert. */
     token: varchar("token", { length: 512 }).notNull(),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("device_tokens_user_id_index").on(t.userId),
@@ -376,7 +376,7 @@ export const mailSettings = mysqlTable("mail_settings", {
   lastAttemptAt: timestamp("last_attempt_at"),
   lastSuccessAt: timestamp("last_success_at"),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const companySettings = mysqlTable("company_settings", {
@@ -406,7 +406,7 @@ export const companySettings = mysqlTable("company_settings", {
   currencySymbol: varchar("currency_symbol", { length: 255 }),
   defaultTrialDays: int("default_trial_days").default(15),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -472,7 +472,7 @@ export const appointments = mysqlTable(
     reminderSentAt: timestamp("reminder_sent_at"),
     clinicId: bigint("clinic_id", { mode: "number" }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("appointments_doctor_id_foreign").on(t.doctorId),
@@ -502,28 +502,28 @@ export const symptoms = mysqlTable("symptoms", {
   id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const examinations = mysqlTable("examinations", {
   id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const diagnoses = mysqlTable("diagnoses", {
   id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const labTests = mysqlTable("lab_tests", {
   id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const medicines = mysqlTable("medicines", {
@@ -534,7 +534,7 @@ export const medicines = mysqlTable("medicines", {
   unit: varchar("unit", { length: 255 }).default("mg"),
   quantityAvailable: int("quantity_available").notNull().default(0),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -565,7 +565,7 @@ export const doctorClinics = mysqlTable(
     clinicLogo: varchar("clinic_logo", { length: 255 }),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("doctor_clinics_doctor_id_is_active_index").on(t.doctorId, t.isActive),
@@ -615,7 +615,7 @@ export const doctorSchedules = mysqlTable(
     durationMinutes: int("duration_minutes").default(0),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("doctor_schedules_doctor_clinic_id_day_of_week_index").on(
@@ -656,7 +656,7 @@ export const clinicDoctors = mysqlTable(
     doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("clinic_doctors_clinic_doctor_unique").on(t.clinicId, t.doctorId),
@@ -679,7 +679,7 @@ export const doctorConsultPdfs = mysqlTable(
     doctorId: bigint("doctor_id", { mode: "number" }).notNull(),
     pdfPath: varchar("pdf_path", { length: 255 }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("doctor_consult_pdfs_doctor_id_unique").on(t.doctorId),
@@ -701,7 +701,7 @@ export const categories = mysqlTable(
     name: varchar("name", { length: 255 }).notNull(),
     slug: varchar("slug", { length: 255 }).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("categories_name_unique").on(t.name),
@@ -722,7 +722,7 @@ export const blogs = mysqlTable(
     status: boolean("status").default(true),
     publishAt: timestamp("publish_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("blogs_slug_unique").on(t.slug),
@@ -741,7 +741,7 @@ export const blogImages = mysqlTable(
     blogId: bigint("blog_id", { mode: "number" }).notNull(),
     image: varchar("image", { length: 255 }).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("blog_images_blog_id_foreign").on(t.blogId),
@@ -764,7 +764,7 @@ export const incomeTypes = mysqlTable(
     userId: bigint("user_id", { mode: "number" }).notNull(),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("income_types_user_id_name_index").on(t.userId, t.name),
@@ -786,7 +786,7 @@ export const expenseTypes = mysqlTable(
     userId: bigint("user_id", { mode: "number" }).notNull(),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("expense_types_user_id_name_index").on(t.userId, t.name),
@@ -854,7 +854,7 @@ export const billings = mysqlTable(
     billDate: date("bill_date", { mode: "string" }).notNull(),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("billings_bill_number_unique").on(t.billNumber),
@@ -925,7 +925,7 @@ export const ledgerTransactions = mysqlTable(
     status: mysqlEnum("status", ["PENDING", "SETTLED", "REVERSED"]).default("PENDING").notNull(),
     razorpayTransferId: varchar("razorpay_transfer_id", { length: 64 }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
     settledAt: timestamp("settled_at"),
   },
   (t) => [
@@ -975,7 +975,7 @@ export const transactions = mysqlTable(
     filePath: varchar("file_path", { length: 255 }),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("idx_tx_user_type").on(t.userId, t.type),
@@ -1013,7 +1013,7 @@ export const vendors = mysqlTable(
     address: text("address").notNull(),
     status: boolean("status").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("vendors_doctor_id_foreign").on(t.doctorId),
@@ -1034,7 +1034,7 @@ export const tests = mysqlTable(
     price: decimal("price", { precision: 10, scale: 2 }).default("0"),
     status: boolean("status").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("tests_doctor_id_foreign").on(t.doctorId),
@@ -1069,7 +1069,7 @@ export const testBookings = mysqlTable(
     uploadLinkToken: varchar("upload_link_token", { length: 255 }),
     uploadedFilePath: varchar("uploaded_file_path", { length: 255 }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("test_bookings_doctor_id_foreign").on(t.doctorId),
@@ -1097,7 +1097,7 @@ export const testBookingTest = mysqlTable(
     testBookingId: bigint("test_booking_id", { mode: "number" }).notNull(),
     testId: bigint("test_id", { mode: "number" }).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("test_booking_test_test_booking_id_foreign").on(t.testBookingId),
@@ -1127,7 +1127,7 @@ export const billingTypes = mysqlTable(
     description: text("description"),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("billing_types_doctor_id_foreign").on(t.doctorId),
@@ -1151,7 +1151,7 @@ export const chatRooms = mysqlTable(
     name: varchar("name", { length: 255 }).notNull(),
     type: varchar("type", { length: 255 }).default("group"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [uniqueIndex("chat_rooms_name_unique").on(t.name)]
 );
@@ -1167,7 +1167,7 @@ export const messages = mysqlTable(
     timestamp: timestamp("timestamp").notNull(),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("messages_chat_room_id_foreign").on(t.chatRoomId),
@@ -1198,7 +1198,7 @@ export const userChatSettings = mysqlTable(
     muted: boolean("muted").default(false),
     lastClearedAt: timestamp("last_cleared_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("user_chat_settings_user_id_foreign").on(t.userId),
@@ -1222,7 +1222,7 @@ export const favorites = mysqlTable(
     userId: bigint("user_id", { mode: "number" }).notNull(),
     messageId: bigint("message_id", { mode: "number" }).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("favorites_user_id_foreign").on(t.userId),
@@ -1282,7 +1282,7 @@ export const consultations = mysqlTable(
     cancellationReason: text("cancellation_reason"),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultations_patient_id_doctor_id_index").on(t.patientId, t.doctorId),
@@ -1321,7 +1321,7 @@ export const followUpReminders = mysqlTable(
     status: varchar("status", { length: 255 }).default("pending"),
     createdBy: bigint("created_by", { mode: "number" }).notNull(),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("follow_up_reminders_doctor_id_index").on(t.doctorId),
@@ -1350,7 +1350,7 @@ export const consultationSymptoms = mysqlTable(
     symptom: varchar("symptom", { length: 255 }).notNull(),
     note: text("note"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_symptoms_consultation_id_foreign").on(t.consultationId),
@@ -1370,7 +1370,7 @@ export const consultationExaminations = mysqlTable(
     note: text("note"),
     order: int("order").default(0),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_examinations_consultation_id_foreign").on(t.consultationId),
@@ -1391,7 +1391,7 @@ export const consultationDiagnoses = mysqlTable(
     note: text("note"),
     order: int("order").default(0),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_diagnoses_consultation_id_foreign").on(t.consultationId),
@@ -1411,7 +1411,7 @@ export const consultationLabTests = mysqlTable(
     note: text("note"),
     order: int("order").default(0),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_lab_tests_consultation_id_foreign").on(t.consultationId),
@@ -1436,7 +1436,7 @@ export const consultationMedications = mysqlTable(
     refills: int("refills").default(0),
     order: int("order").default(0),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_medications_consultation_id_foreign").on(t.consultationId),
@@ -1459,7 +1459,7 @@ export const consultationPrescriptionUploads = mysqlTable(
     notes: text("notes"),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("consultation_prescription_uploads_patient_id_doctor_id_index").on(
@@ -1510,7 +1510,7 @@ export const appointmentConsultConsents = mysqlTable(
       .default("pending")
       .notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("appointment_consult_consents_appointment_id_unique").on(t.appointmentId),
@@ -1545,7 +1545,7 @@ export const permissions = mysqlTable(
     name: varchar("name", { length: 255 }).notNull(),
     guardName: varchar("guard_name", { length: 255 }).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("permissions_name_guard_name_unique").on(t.name, t.guardName),
@@ -1565,7 +1565,7 @@ export const roles = mysqlTable(
     guardName: varchar("guard_name", { length: 255 }).notNull(),
     doctorId: bigint("doctor_id", { mode: "number" }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("roles_name_guard_name_unique").on(t.name, t.guardName),
@@ -1640,7 +1640,7 @@ export const supportTickets = mysqlTable(
     priority: varchar("priority", { length: 20 }).default("normal"),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("support_tickets_user_id_index").on(t.userId),
@@ -1660,7 +1660,7 @@ export const supportVideos = mysqlTable("support_videos", {
   videoUrl: varchar("video_url", { length: 255 }),
   videoPath: varchar("video_path", { length: 255 }),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 export const supportTicketMessages = mysqlTable(
@@ -1675,7 +1675,7 @@ export const supportTicketMessages = mysqlTable(
     isAdminReply: boolean("is_admin_reply").default(false),
     deletedAt: timestamp("deleted_at"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("support_ticket_messages_support_ticket_id_index").on(t.supportTicketId),
@@ -1708,7 +1708,7 @@ export const staffAttendances = mysqlTable(
     checkOut: time("check_out"),
     notes: text("notes"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("staff_attendances_staff_id_date_unique").on(t.staffId, t.date),
@@ -1740,7 +1740,7 @@ export const landingSections = mysqlTable(
     isActive: boolean("is_active").default(true),
     metadata: json("metadata"),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [uniqueIndex("landing_sections_key_unique").on(t.key)]
 );
@@ -1766,7 +1766,7 @@ export const landingItems = mysqlTable(
     order: int("order").default(0),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("landing_items_section_key_foreign").on(t.sectionKey),
@@ -1789,7 +1789,7 @@ export const leads = mysqlTable("leads", {
   clinic: varchar("clinic", { length: 255 }),
   message: text("message").notNull(),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 // Business registration requests (public "Register My Business" form).
@@ -1819,7 +1819,7 @@ export const businessRegistrations = mysqlTable("business_registrations", {
     .notNull(),
   reviewedAt: timestamp("reviewed_at"),
   createdAt: timestamp("created_at"),
-  updatedAt: timestamp("updated_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1879,7 +1879,7 @@ export const sosRequests = mysqlTable(
      */
     sourceDeviceId: varchar("source_device_id", { length: 128 }),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("sos_requests_status_index").on(t.status),
@@ -1933,7 +1933,7 @@ export const sosSettings = mysqlTable(
     surgeMultiplier: decimal("surge_multiplier", { precision: 4, scale: 2 }).default("1.00").notNull(),
     surgeActive: boolean("surge_active").default(false).notNull(),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("sos_settings_business_unique").on(t.businessId),
@@ -1993,7 +1993,7 @@ export const sosCases = mysqlTable(
     emrData: json("emr_data"),
     emrRecordedAt: timestamp("emr_recorded_at"),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("sos_cases_doctor_id_index").on(t.doctorId),
@@ -2039,7 +2039,7 @@ export const businesses = mysqlTable(
     /** Seller GSTIN for GST invoices (migration 0033) — snapshotted onto bills. */
     gstin: varchar("gstin", { length: 15 }),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("businesses_slug_unique").on(t.slug),
@@ -2063,7 +2063,7 @@ export const businessClinics = mysqlTable(
     clinicId: bigint("clinic_id", { mode: "number" }).notNull(),
     isPrimary: boolean("is_primary").default(false),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("business_clinics_clinic_unique").on(t.clinicId),
@@ -2093,7 +2093,7 @@ export const clinicManagers = mysqlTable(
     userId: bigint("user_id", { mode: "number" }).notNull(),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("clinic_managers_clinic_user_unique").on(t.clinicId, t.userId),
@@ -2128,7 +2128,7 @@ export const receptionistClinics = mysqlTable(
     clinicId: bigint("clinic_id", { mode: "number" }).notNull(),
     isActive: boolean("is_active").default(true),
     createdAt: timestamp("created_at"),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     uniqueIndex("receptionist_clinics_pair_unique").on(t.receptionistId, t.clinicId),
@@ -2164,7 +2164,7 @@ export const prescriptionRefillRequests = mysqlTable(
     resolvedAt: timestamp("resolved_at"),
     resolvedBy: bigint("resolved_by", { mode: "number" }),
     createdAt: timestamp("created_at").default(sql`CURRENT_TIMESTAMP`).notNull(),
-    updatedAt: timestamp("updated_at"),
+    updatedAt: timestamp("updated_at", { fsp: 3 }),
   },
   (t) => [
     index("prr_consultation_id_index").on(t.consultationId),
@@ -2266,7 +2266,7 @@ export const patientInsurancePolicies = mysqlTable(
     policyHolderName: varchar("policy_holder_name", { length: 255 }).notNull(),
     membersCovered: json("members_covered").$type<string[]>(),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("pip_patient_id_idx").on(t.patientId),
@@ -2294,7 +2294,7 @@ export const patientInsuranceClaims = mysqlTable(
     lastUpdated: varchar("last_updated", { length: 50 }).notNull(),
     remarks: text("remarks"),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("pic_patient_id_idx").on(t.patientId),
@@ -2324,7 +2324,7 @@ export const patientVitals = mysqlTable(
     recordedAt: timestamp("recorded_at").defaultNow(),
     notes: text("notes"),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("pv_patient_id_idx").on(t.patientId),
@@ -2355,7 +2355,7 @@ export const patientFamilyMembers = mysqlTable(
     emergencyContact: boolean("emergency_contact").default(false),
     phone: varchar("phone", { length: 50 }),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("pfm_patient_id_idx").on(t.patientId),
@@ -2389,7 +2389,7 @@ export const medicalCertificates = mysqlTable(
     status: varchar("status", { length: 50 }).notNull().default("issued"),
     issuedDate: varchar("issued_date", { length: 50 }).notNull(),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("mc_doctor_id_idx").on(t.doctorId),
@@ -2428,7 +2428,7 @@ export const clinicAssets = mysqlTable(
     location: varchar("location", { length: 255 }),
     notes: text("notes"),
     createdAt: timestamp("created_at").defaultNow(),
-    updatedAt: timestamp("updated_at").defaultNow(),
+    updatedAt: timestamp("updated_at", { fsp: 3 }).defaultNow(),
   },
   (t) => [
     index("ca_clinic_id_idx").on(t.clinicId),

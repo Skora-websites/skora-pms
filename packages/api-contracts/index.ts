@@ -1,0 +1,170 @@
+/**
+ * @skoracare/api-contracts — the single source of truth for the shared
+ * `/api/v1/**` REST layer consumed by BOTH the Next.js web app and the
+ * React Native mobile app.
+ *
+ * This file MUST stay dependency-free (no drizzle, no server-only, no zod):
+ * `npm run sync:contracts` in skoracare_old copies it verbatim to
+ * skora-mobile/src/api-contracts.ts, where the RN compiler type-checks it.
+ * Anything that needs a server import belongs in `lib/crud/registry.ts`, not
+ * here.
+ *
+ * Envelope: success `200 { "data": … }`, failure `{ "error": "<message>" }`
+ * with a meaningful status — the same contract the `/api/mobile/**`
+ * namespace already uses, so both clients share one response parser.
+ */
+
+// ── Response envelope ──────────────────────────────────────────────────────
+
+export type ApiOk<T> = { data: T };
+export type ApiErr = { error: string };
+
+// ── Entities ───────────────────────────────────────────────────────────────
+/**
+ * Every domain entity exposed through the generic CRUD layer. Mirrors the
+ * registry in `lib/crud/registry.ts` — the route handlers 404 for any name
+ * not registered there, so this list is the client-facing contract and the
+ * registry is the server-facing enforcement of the same set.
+ *
+ * Deliberately EXCLUDED (internal/sensitive, never exposed generically):
+ * sessions, cache, cacheLocks, jobs, jobBatches, failedJobs,
+ * passwordResetTokens, registrationOtps, personalAccessTokens, auditLogs,
+ * deviceTokens, pushSubscriptions, mailSettings, permissions, roles,
+ * modelHasPermissions, modelHasRoles, roleHasPermissions.
+ */
+export const ENTITY_NAMES = [
+  "users",
+  "notifications",
+  "companySettings",
+  "appointments",
+  "symptoms",
+  "examinations",
+  "diagnoses",
+  "labTests",
+  "medicines",
+  "doctorClinics",
+  "doctorSchedules",
+  "clinicDoctors",
+  "categories",
+  "blogs",
+  "blogImages",
+  "incomeTypes",
+  "expenseTypes",
+  "billings",
+  "ledgerTransactions",
+  "transactions",
+  "vendors",
+  "tests",
+  "testBookings",
+  "testBookingTest",
+  "billingTypes",
+  "chatRooms",
+  "messages",
+  "userChatSettings",
+  "favorites",
+  "consultations",
+  "followUpReminders",
+  "consultationSymptoms",
+  "consultationExaminations",
+  "consultationDiagnoses",
+  "consultationLabTests",
+  "consultationMedications",
+  "consultationPrescriptionUploads",
+  "appointmentConsultConsents",
+  "supportTickets",
+  "supportVideos",
+  "supportTicketMessages",
+  "staffAttendances",
+  "landingSections",
+  "landingItems",
+  "leads",
+  "businessRegistrations",
+  "sosRequests",
+  "sosOffers",
+  "sosSettings",
+  "sosCases",
+  "businesses",
+  "businessClinics",
+  "clinicManagers",
+  "receptionistClinics",
+  "prescriptionRefillRequests",
+  "billingLineItems",
+  "patientMessages",
+  "patientInsurancePolicies",
+  "patientInsuranceClaims",
+  "patientVitals",
+  "patientFamilyMembers",
+  "medicalCertificates",
+  "packagePayments",
+  "doctorConsultPdfs",
+  "clinicAssets",
+  "assetMaintenanceLogs",
+] as const;
+
+export type EntityName = (typeof ENTITY_NAMES)[number];
+
+// ── CRUD operations ────────────────────────────────────────────────────────
+
+export type CrudOp = "list" | "get" | "create" | "update" | "delete";
+
+/** Query params accepted by `GET /api/v1/:entity`. */
+export type ListQuery = {
+  page?: number;
+  pageSize?: number;
+  /** Free-text search across the entity's registered search columns. */
+  q?: string;
+  /** Column name (camelCase JS key) — must be in the entity's sort whitelist. */
+  sort?: string;
+  order?: "asc" | "desc";
+  /** Exact-match filters: `?doctorId=3&status=pending` (whitelisted columns only). */
+  filters?: Record<string, string | number>;
+};
+
+/** Paginated list payload. */
+export type ListResult<Row = Record<string, unknown>> = {
+  rows: Row[];
+  total: number;
+  page: number;
+  pageSize: number;
+};
+
+/** Optional optimistic-concurrency guard sent on PUT/PATCH. */
+export type ConcurrencyGuard = {
+  /** ISO timestamp previously read for this row; 409 when it changed. */
+  expectedUpdatedAt?: string;
+};
+
+// ── Sync ───────────────────────────────────────────────────────────────────
+
+/** `GET /api/v1/:entity/changes?since=<ISO>` — incremental pull. */
+export type ChangesResult<Row = Record<string, unknown>> = {
+  rows: Row[];
+  /** Pass back as `since` on the next pull. */
+  nextCursor: string;
+};
+
+/** One fan-out change event (Redis pub/sub → SSE for web; changes-poll + push nudge for mobile). */
+export type ChangeEvent = {
+  entity: EntityName;
+  op: Exclude<CrudOp, "list" | "get">;
+  id: number;
+  /** ISO timestamp of the write. */
+  at: string;
+  /** Server that produced it (multi-instance debugging). */
+  instance?: string;
+};
+
+// ── Endpoints (the full wire surface) ──────────────────────────────────────
+//
+//   GET    /api/v1/:entity              list (page, pageSize, q, sort, order, filters)
+//   POST   /api/v1/:entity              create  (body = insert payload)
+//   GET    /api/v1/:entity/:id          read one
+//   PUT    /api/v1/:entity/:id          update  (body may carry expectedUpdatedAt)
+//   DELETE /api/v1/:entity/:id          delete
+//   GET    /api/v1/:entity/changes      incremental pull (?since=ISO)
+//   GET    /api/v1/events               SSE stream of ChangeEvent (web)
+//
+// Auth: the existing `skora_session` cookie (web: automatic same-origin;
+// mobile: captured from login Set-Cookie and attached explicitly, exactly as
+// /api/mobile does today). Role/permission checks are per-entity, per-op —
+// enforced server-side in the registry, never by the client.

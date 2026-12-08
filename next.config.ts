@@ -7,12 +7,28 @@ const nextConfig: NextConfig = {
   // the framework limit must sit above the largest cap, never below it.
   experimental: { serverActions: { bodySizeLimit: "200mb" } },
   async rewrites() {
-    return [
-      {
-        source: "/api/v1/:path*",
-        destination: "/api/mobile/:path*",
-      },
+    // Legacy edge-gateway alias: /api/v1/<mobile-subtree>/* → /api/mobile/*
+    // (doc/deployment/CLOUDFLARE_EDGE_GUIDE.md). Scoped to the EXPLICIT mobile
+    // subtrees so the SHARED generic CRUD layer (app/api/v1/[entity]) — same
+    // prefix, dynamic segments — is not shadowed: afterFiles rewrites run
+    // before dynamic filesystem routes. Add a subtree here ONLY when a new
+    // top-level /api/mobile/<name> directory is added.
+    const legacySubtrees = [
+      "admin",
+      "device-tokens",
+      "doctor",
+      "doctors",
+      "emergency",
+      "patient",
+      "prescriptions",
+      "session",
+      "super",
+      "support",
     ];
+    return legacySubtrees.map((subtree) => ({
+      source: `/api/v1/${subtree}/:path*`,
+      destination: `/api/mobile/${subtree}/:path*`,
+    }));
   },
 };
 

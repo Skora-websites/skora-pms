@@ -63,6 +63,7 @@ export type AuditAction =
   | "prescription_viewed"
   | "demo_booked"
   | "business_registration_submitted"
+  | "api_crud"
   | "sos_triggered"
   | "sos_accepted"
   | "sos_declined"

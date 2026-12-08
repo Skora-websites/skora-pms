@@ -19,7 +19,8 @@
       }
     ],
     "paths": {
-      "@/*": ["./*"]
+      "@/*": ["./*"],
+      "@skoracare/api-contracts": ["./packages/api-contracts/index.ts"]
     }
   },
   "include": [

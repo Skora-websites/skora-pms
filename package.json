@@ -20,7 +20,10 @@
     "typecheck:tests": "tsc -p tsconfig.test.json",
     "check:actions": "node scripts/check-actions.mjs",
     "check:api-inventory": "node scripts/generate-api-inventory.mjs --check",
-    "api:inventory": "node scripts/generate-api-inventory.mjs"
+    "api:inventory": "node scripts/generate-api-inventory.mjs",
+    "sync:contracts": "node scripts/sync-api-contracts.mjs",
+    "smoke:api": "node scripts/smoke-api-v1.mjs",
+    "api:v1-inventory": "tsx --conditions react-server scripts/generate-api-v1-inventory.ts"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -28,6 +31,7 @@
     "bcryptjs": "^3.0.3",
     "clsx": "^2.1.1",
     "drizzle-orm": "^0.45.2",
+    "drizzle-zod": "^0.8.3",
     "exceljs": "^4.4.0",
     "gsap": "^3.15.0",
     "ioredis": "^6.0.0",

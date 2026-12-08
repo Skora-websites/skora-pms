@@ -8,6 +8,7 @@ import { getPracticeAppointments } from "@/lib/queries/doctor";
 import { PageHeader, StatusBadge, EmptyState, TabPills } from "@/components/ui/dashboard-ui";
 import { AppointmentRowActions } from "@/components/doctor/appointment-actions";
 import { AppointmentList } from "@/components/mobile-view/appointments-list";
+import { LiveSyncReloader } from "@/components/live-sync-reloader";
 import { formatDate } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Appointments · Business" };
@@ -71,6 +72,11 @@ export default async function AdminAppointmentsPage({
       />
 
       <TabPills tabs={STATUSES} active={status} hrefFor={(key) => `/admin/appointments?status=${key}`} />
+
+      {/* Shared-API sync: web AND mobile writes re-render this page live. */}
+      <div className="mb-3">
+        <LiveSyncReloader entities={["appointments", "consultations"]} />
+      </div>
 
       {rows.length === 0 ? (
         <EmptyState
