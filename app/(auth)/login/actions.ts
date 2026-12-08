@@ -1,9 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
+import crypto from "node:crypto";
 import { db } from "@/lib/db";
-import { users } from "@/lib/db/schema";
+import { registrationOtps, users } from "@/lib/db/schema";
 import { verifyPassword } from "@/lib/auth/password";
 import { setSessionCookie, getSessionUserId, destroySession } from "@/lib/auth/session";
 import { getCurrentUser, getUserPermissions, homePathForRole } from "@/lib/auth/user";
@@ -12,6 +13,8 @@ import { authRateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/ip";
 import { audit } from "@/lib/security/audit-log";
 import { loginSchema } from "@/lib/validation";
+import { sendMailDetailed } from "@/lib/mail/send";
+import { verifySignupOtp } from "../signup/otp-actions";
 
 export type LoginState = { error: string | null };
 
@@ -115,6 +118,126 @@ export async function loginAction(
   }
   // Admin tier: land on /admin directly — ROLE_HOME would bounce through the
   // layout guard (same Next 16 redirect-in-layout hazard as above).
+  if (user.role === "admin" || user.role === "manager") {
+    redirect("/admin");
+  }
+  redirect(homePathForRole(user.role));
+}
+
+// ── OTP sign-in (audit round 2, item 9) ─────────────────────────────────────
+// Passwordless email-code sign-in, primarily for staff who struggle with
+// passwords. Shares the registration_otps table and the verify/throttle
+// machinery with the signup flow: the table is a generic email-OTP store.
+
+export type LoginOtpState = { error: string | null; sent?: boolean };
+
+/** Send a sign-in OTP. Same delivery/invalidate discipline as signup: the
+ * previous unused code stays valid until the new one is DELIVERED, and SMTP
+ * failures roll the new row back with a plain-language error. */
+export async function requestLoginOtp(
+  _prev: LoginOtpState,
+  formData: FormData
+): Promise<LoginOtpState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { error: "Enter a valid email address first." };
+  }
+
+  const { allowed, retryAfterMs } = await authRateLimit.signup(`otp:${email}`);
+  if (!allowed) {
+    const minutes = Math.ceil(retryAfterMs / 60_000);
+    return { error: `Too many OTP requests. Try again in ${minutes} minute(s).` };
+  }
+
+  const [user] = await db
+    .select({ id: users.id, status: users.status })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+  // Deliberately vague: the OTP screen must not confirm whether an account
+  // exists (signup enumerates it, but sign-in must not).
+  if (!user || (user.status && user.status !== "active")) {
+    return { error: "If this email has an active account, the code is on its way. Check your inbox." };
+  }
+
+  const otp = String(crypto.randomInt(100000, 1000000));
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const [inserted] = await db
+    .insert(registrationOtps)
+    .values({ email, otp, expiresAt, used: false })
+    .$returningId();
+
+  const mail = await sendMailDetailed({
+    to: email,
+    subject: "Your SkoraCare sign-in code",
+    text: `Your sign-in code is ${otp}. It is valid for 10 minutes. If you did not request it, ignore this email.`,
+  });
+
+  if (!mail.ok) {
+    await db.delete(registrationOtps).where(eq(registrationOtps.id, Number(inserted.id)));
+    if (mail.reason === "not_configured") {
+      return {
+        error:
+          "Email delivery is not configured yet, so we could not send your code. Please contact support — the site administrator can enable it under Email Setup.",
+      };
+    }
+    return { error: "We could not send the code email right now. Please try again in a moment." };
+  }
+
+  // Delivered — invalidate every OTHER unused OTP for this email.
+  await db
+    .update(registrationOtps)
+    .set({ used: true })
+    .where(and(eq(registrationOtps.email, email), ne(registrationOtps.id, Number(inserted.id))));
+
+  return { error: null, sent: true };
+}
+
+/** Verify the code and sign the account in (same landing rules as the
+ * password login, so the Next 16 redirect-in-layout hazard stays avoided). */
+export async function verifyLoginOtp(
+  _prev: LoginOtpState,
+  formData: FormData
+): Promise<LoginOtpState> {
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  const code = String(formData.get("code") ?? "").trim();
+
+  const clientIp = await getClientIp();
+  const ipCheck = await authRateLimit.loginIp(clientIp);
+  if (!ipCheck.allowed) {
+    const minutes = Math.ceil(ipCheck.retryAfterMs / 60_000);
+    return { error: `Too many attempts. Try again in ${minutes} minute(s).` };
+  }
+
+  const ok = await verifySignupOtp(email, code);
+  if (!ok) {
+    await audit.loginFailed({ email, reason: "bad_otp" });
+    return { error: "That code is not valid (or it expired). Request a fresh one." };
+  }
+
+  const [user] = await db
+    .select({ id: users.id, role: users.role, status: users.status })
+    .from(users)
+    .where(eq(users.email, email))
+    .limit(1);
+  if (!user || (user.status && user.status !== "active")) {
+    return { error: "This account is not available for sign-in. Contact support." };
+  }
+
+  const existing = await getSessionUserId();
+  if (existing) await destroySession();
+
+  await setSessionCookie(user.id);
+  authRateLimit.loginReset(email);
+  authRateLimit.loginIpReset(clientIp);
+  await audit.login(user.id, { email, role: user.role, method: "otp" });
+
+  if (user.role === "doctor" || user.role === "receptionist") {
+    const me = await getCurrentUser();
+    const perms = me ? await getUserPermissions(user.id) : new Set<string>();
+    const target = firstPermittedDoctorPath(perms);
+    redirect(user.role === "receptionist" ? doctorPathToReceptionist(target) : target);
+  }
   if (user.role === "admin" || user.role === "manager") {
     redirect("/admin");
   }

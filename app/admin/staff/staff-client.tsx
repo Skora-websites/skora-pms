@@ -409,7 +409,7 @@ export function RemoveDoctorButton({
   doctorId: number;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const [, action, pending] = useActionState(removeDoctorMembership, initial);
+  const [state, action, pending] = useActionState(removeDoctorMembership, initial);
 
   function handleRemove() {
     if (!confirming) {
@@ -424,16 +424,26 @@ export function RemoveDoctorButton({
   }
 
   return (
-    <button
-      type="button"
-      onClick={handleRemove}
-      disabled={pending}
-      className={`rounded-lg p-1.5 transition-colors disabled:opacity-60 ${
-        confirming ? "bg-red-50 text-red-600" : "text-slate-400 hover:bg-red-50 hover:text-red-600"
-      }`}
-      title={confirming ? "Click again to confirm" : "Remove from clinic"}
-    >
-      <Trash2 className="h-4 w-4" />
-    </button>
+    <div className="flex items-center gap-2">
+      {/* Errors used to be swallowed silently (the action state was never
+          read), so "owning doctor cannot be removed" and scope errors looked
+          like the button did nothing (audit round 2, item 15). */}
+      {state.error && (
+        <span className="max-w-52 text-right text-[11px] font-medium text-red-600" role="alert">
+          {state.error}
+        </span>
+      )}
+      <button
+        type="button"
+        onClick={handleRemove}
+        disabled={pending}
+        className={`rounded-lg p-1.5 transition-colors disabled:opacity-60 ${
+          confirming ? "bg-red-50 text-red-600" : "text-slate-400 hover:bg-red-50 hover:text-red-600"
+        }`}
+        title={confirming ? "Click again to confirm" : "Remove from clinic"}
+      >
+        <Trash2 className="h-4 w-4" />
+      </button>
+    </div>
   );
 }

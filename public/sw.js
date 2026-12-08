@@ -6,14 +6,17 @@
  * - Network-first for everything else (the app is live, not offline), with
  *   the branded /offline page as the navigation fallback
  */
-const CACHE_NAME = "skoracare-shell-v1";
+const CACHE_NAME = "skoracare-shell-v2";
 const SHELL = [
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
-  "/login",
   "/offline",
 ];
+// v2 note: /login was removed from the install-time shell cache — it was
+// served cache-first FOREVER, so users kept seeing the deploy-time login
+// page (stale JS mixed with fresh server responses) until the cache name
+// was bumped. /offline + icons stay precached (truly static).
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

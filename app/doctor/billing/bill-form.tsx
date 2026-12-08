@@ -71,9 +71,11 @@ export function BillForm({
             <option value="card">Card</option>
             <option value="netbanking">Net banking</option>
             <option value="credit">Pay later (credit)</option>
+            <option value="vendor">Pay to Vendor</option>
           </select>
           <p className="mt-1 text-xs text-slate-400">
-            Credit bills stay pending until you collect the payment.
+            Credit bills stay pending until you collect the payment. “Pay to Vendor”
+            records that the patient settled with the vendor directly.
           </p>
         </div>
         <div>

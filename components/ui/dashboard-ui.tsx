@@ -225,9 +225,12 @@ const statusTones: Record<string, string> = {
 
 export function StatusBadge({ status }: { status: string | null | undefined }) {
   const key = (status ?? "").toLowerCase();
+  // Consent was removed from the booking/appointments flow (audit round 2,
+  // item 4): legacy "pending_consent" rows display as plain "Pending".
+  const label = key === "pending_consent" ? "pending" : (status ?? "—").replace(/_/g, " ");
   return (
     <span className={cn("badge capitalize", statusTones[key] ?? "bg-slate-100 text-slate-600")}>
-      {(status ?? "—").replace(/_/g, " ")}
+      {label}
     </span>
   );
 }

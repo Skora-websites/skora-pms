@@ -74,10 +74,15 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
           {doctor.clinicName ? ` · ${doctor.clinicName}` : ""}
           {doctor.consultationFee ? ` · ₹${Number(doctor.consultationFee).toLocaleString("en-IN")}` : ""}
         </div>
+        <p className="-mt-3 text-xs text-slate-400">
+          Fields marked <span aria-hidden="true" className="font-semibold text-red-500">*</span> are required.
+        </p>
 
         {/* Visit type */}
         <div>
-          <label className="label">Visit type</label>
+          <label className="label">
+            Visit type <span aria-hidden="true" className="text-red-500">*</span>
+          </label>
           <input type="hidden" name="case_type" value={visitType} />
           <div className="grid grid-cols-2 gap-2">
             {([
@@ -112,7 +117,9 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
         </div>
 
         <div>
-          <label htmlFor="date" className="label">Date</label>
+          <label htmlFor="date" className="label">
+            Date <span aria-hidden="true" className="text-red-500">*</span>
+          </label>
           <input
             id="date"
             name="date"
@@ -129,7 +136,9 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
         {/* Slot board: every schedule slot, with booked/past ones visibly disabled */}
         <input type="hidden" name="time" value={selectedSlot} />
         <div>
-          <label className="label">Available time slots</label>
+          <label className="label">
+            Available time slots <span aria-hidden="true" className="text-red-500">*</span>
+          </label>
           {!date ? (
             <p className="rounded-xl bg-slate-50 px-4 py-3 text-center text-xs text-slate-400">
               Choose a date to see available slots.

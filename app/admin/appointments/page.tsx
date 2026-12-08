@@ -15,7 +15,9 @@ export const metadata: Metadata = { title: "Appointments · Business" };
 const STATUSES = [
   { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
-  { key: "pending_consent", label: "Awaiting consent" },
+  // Consent was removed from the appointments flow (audit round 2, item 4) —
+  // the "Awaiting consent" filter is gone; legacy pending_consent rows show
+  // under Pending.
   { key: "confirmed", label: "Confirmed" },
   { key: "completed", label: "Completed" },
   { key: "cancelled", label: "Cancelled" },

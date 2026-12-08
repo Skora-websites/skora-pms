@@ -9,7 +9,6 @@ import {
   Pencil,
   Trash2,
   CheckCircle2,
-  FileText,
   UserX,
 } from "lucide-react";
 import { updateAppointmentStatus } from "@/app/doctor/actions";
@@ -19,7 +18,8 @@ import Link from "next/link";
 export function AppointmentRowActions({
   appointmentId,
   status,
-  consentFile,
+  // consentFile was accepted for the (now removed) "View consent form" row
+  // action — kept in the type so callers don't break, no longer destructured.
   showConsultLink = true,
   editBaseHref = "/doctor/appointments",
   consultBaseHref = "/doctor/consultations",
@@ -99,17 +99,8 @@ export function AppointmentRowActions({
         </button>
       )}
 
-      {consentFile && (
-        <a
-          href={`/api/doctor/appointments/${appointmentId}/consent-file`}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="View consent form"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-200 text-violet-700 transition-colors hover:bg-violet-50"
-        >
-          <FileText className="h-4 w-4" />
-        </a>
-      )}
+      {/* Consent was removed from the appointments flow (audit round 2, item 4):
+          the "View consent form" action is gone from appointment rows. */}
 
       {status === "completed" && (
         <span className="flex h-8 items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 text-xs font-medium text-emerald-700">
@@ -120,10 +111,14 @@ export function AppointmentRowActions({
       {showConsultLink && status !== "completed" && status !== "cancelled" && status !== "pending_consent" && (
         <Link
           href={`${consultBaseHref}/${appointmentId}`}
-          title="Start consultation"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-brand-200 text-brand-800 transition-colors hover:bg-brand-50"
+          title="Open the consultation — record findings and Add Prescription here"
+          className="flex h-8 items-center gap-1 rounded-lg border border-brand-200 bg-brand-50 px-2 text-brand-800 transition-colors hover:bg-brand-100"
         >
           <ClipboardList className="h-4 w-4" />
+          {/* Labeled on wide screens: "Add Prescription" lives inside the
+              consultation page — the entry point must not be a guessy icon
+              (audit round 2, item 10). */}
+          <span className="hidden text-[11px] font-semibold lg:inline">Consult</span>
         </Link>
       )}
 

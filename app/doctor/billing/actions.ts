@@ -19,7 +19,7 @@ import { generateBillNumber, todayStr } from "@/lib/utils";
 
 type ActionResult = { error: string | null };
 
-const PAYMENT_METHODS = ["upi", "cash", "card", "netbanking", "credit"];
+const PAYMENT_METHODS = ["upi", "cash", "card", "netbanking", "credit", "vendor"];
 
 /** Bills + linked income transactions always anchor to ONE doctor account. */
 function billAnchor(scope: ActionScope): number {
@@ -97,6 +97,11 @@ export async function createBill(
   // Credit payment: bill is created as PENDING (48h credit), income is only
   // recognized once the doctor marks it collected (see collectCreditPayment).
   const isCredit = paymentMethod === "credit";
+  // "Pay to Vendor" (booking audit §5.6 parity): the vendor collects the full
+  // amount on the clinic's behalf — the bill settles in full, but the clinic's
+  // own received amount stays 0 and NO income transaction/ledger split is
+  // recorded, because the money never touched the clinic.
+  const isVendor = paymentMethod === "vendor";
 
   // GST breakdown + seller GSTIN snapshot (migration 0033). Clinic follows
   // the same resolution the ledger uses: the appointment's clinic, else the
@@ -134,8 +139,8 @@ export async function createBill(
       appointmentId,
       consultationId,
       totalAmount: amount,
-      receivedAmount: isCredit ? "0" : amount,
-      pendingAmount: isCredit ? amount : "0",
+      receivedAmount: isCredit || isVendor ? "0" : amount,
+      pendingAmount: isCredit || isVendor ? "0" : "0",
       paymentMethod: paymentMethod as never,
       status: isCredit ? "pending" : "paid",
       gstRate: gstRate.toFixed(2),
@@ -192,7 +197,7 @@ export async function createBill(
       });
     }
 
-    if (!isCredit) {
+    if (!isCredit && !isVendor) {
       await tx.insert(transactions).values({
         userId: doctorId,
         type: 1,
@@ -210,11 +215,11 @@ export async function createBill(
     return { billNumber, billingId };
   });
 
-  void audit.billCreated(scope.callerId, { billingId, billNumber, patientId, billingTypeId, amount, paymentMethod: isCredit ? "credit" : paymentMethod });
-  if (!isCredit) void audit.transactionCreated(scope.callerId, { billingId, amount });
+  void audit.billCreated(scope.callerId, { billingId, billNumber, patientId, billingTypeId, amount, paymentMethod: isCredit ? "credit" : paymentMethod, vendorCollected: isVendor });
+  if (!isCredit && !isVendor) void audit.transactionCreated(scope.callerId, { billingId, amount });
 
   // Owner/doctor split at rest (spec Flow 5). Idempotent + never throws.
-  if (!isCredit) await recordLedgerSplit(billingId);
+  if (!isCredit && !isVendor) await recordLedgerSplit(billingId);
 
   revalidatePath("/doctor/billing");
   revalidatePath("/doctor/income-expense");

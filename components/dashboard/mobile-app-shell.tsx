@@ -285,10 +285,12 @@ function pickPrimary(items: NavItem[], role: string): NavItem[] {
   return picked.slice(0, 4);
 }
 
-/** Shorten long labels for the tab bar (e.g. "Patient Billing" → "Billing"). */
+/** Shorten long labels for the tab bar (e.g. "Patient Billing" → "Bills"). */
 function shortLabel(label: string): string {
   const map: Record<string, string> = {
-    "Patient Billing": "Billing",
+    // "Billing" alone read as the app's own billing — "Bills" keeps it short
+    // AND unambiguous (audit round 2, item 6).
+    "Patient Billing": "Bills",
     "Test Booking": "Tests",
     "Home Visit": "Visits",
     "Manage Doctors": "Doctors",

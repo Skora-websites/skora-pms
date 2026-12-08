@@ -57,7 +57,8 @@ export default async function AppointmentsPage({
   const tabs = [
     { key: "all", label: "All" },
     { key: "pending", label: "Pending" },
-    { key: "pending_consent", label: "Pending consent" },
+    // Consent was removed from the appointments flow (audit round 2, item 4) —
+    // the "Pending consent" filter is gone; legacy rows show under Pending.
     { key: "confirmed", label: "Confirmed" },
     { key: "checked_in", label: "Checked in" },
     { key: "completed", label: "Completed" },
