@@ -55,8 +55,9 @@ export default async function UsersPage({
         <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-900">
           <ShieldAlert className="h-4 w-4 shrink-0" />
           {flagged.length} staff account{flagged.length === 1 ? "" : "s"} on this page hold
-          no dashboard permissions and cannot open any panel
-          {" — "}
+          no dashboard permissions and cannot open any panel — use the “Repair
+          access” button on their row to restore the default grant set.
+          {" "}
           {flagged.slice(0, 3).map((u) => u.name).join(", ")}
           {flagged.length > 3 ? ` and ${flagged.length - 3} more` : ""}.
         </div>

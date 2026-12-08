@@ -1,6 +1,6 @@
 "use client";
 
-import { Pencil, UserCheck, UserX } from "lucide-react";
+import { Pencil, UserCheck, UserX, Wrench } from "lucide-react";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, initials } from "@/lib/utils";
 
@@ -25,12 +25,17 @@ export function UsersList({
   currentUserId,
   onEdit,
   onToggle,
+  onRepair,
+  repairing,
   toggling,
 }: {
   users: UserRow[];
   currentUserId: number;
   onEdit: (u: UserRow) => void;
   onToggle: (u: UserRow) => void;
+  /** One-click restore of the default grant set ("No access" rows). */
+  onRepair?: (u: UserRow) => void;
+  repairing?: number | null;
   toggling: number | null;
 }) {
   return (
@@ -72,6 +77,18 @@ export function UsersList({
             </div>
           </div>
           <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+            {onRepair && u.noPerms && (
+              <button
+                type="button"
+                onClick={() => onRepair(u)}
+                disabled={repairing === u.id}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                aria-label={`Repair dashboard access for ${u.name}`}
+              >
+                <Wrench className="h-4 w-4" />
+                {repairing === u.id ? "Repairing…" : "Repair access"}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onEdit(u)}

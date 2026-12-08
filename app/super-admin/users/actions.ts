@@ -20,8 +20,30 @@ import { isDupKey, dupKeyConstraint } from "@/lib/db/dup";
 import { hashPassword } from "@/lib/auth/password";
 import { audit } from "@/lib/security/audit-log";
 import { revokeAllSessionsForUser } from "@/lib/auth/session";
+import { repairStaffAccessGrants } from "@/lib/auth/repair-staff-access";
 
 export type AdminActionResult = { error: string | null };
+
+/**
+ * One-click repair for a staff account flagged "No access" (zero effective
+ * permissions): restores the default grant set for the account's role —
+ * system role link + default modules for doctors/receptionists, the default
+ * manager template for managers. Super-admin only; idempotent.
+ */
+export async function repairStaffAccess(userId: number): Promise<AdminActionResult> {
+  const admin = await requireRole(["super_admin"]);
+  const result = await repairStaffAccessGrants(userId);
+  if (!result.ok) return { error: result.error };
+
+  audit.roleChanged(admin.id, {
+    action: "staff_access_repaired",
+    userId,
+    granted: result.repaired,
+  });
+
+  revalidatePath("/super-admin/users");
+  return { error: null };
+}
 
 const USER_MODEL = "App\\Models\\User";
 

@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useEffect, useState } from "react";
-import { Pencil, Plus, ShieldCheck, UserCheck, UserX, X } from "lucide-react";
+import { Pencil, Plus, ShieldCheck, UserCheck, UserX, Wrench, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { storeUser, toggleUserStatus, updateUser } from "../users/actions";
+import { storeUser, toggleUserStatus, updateUser, repairStaffAccess } from "../users/actions";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 import { UsersList } from "@/components/mobile-view/users-list";
 import { formatDate, initials } from "@/lib/utils";
@@ -154,6 +154,7 @@ export function UsersTable({
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [toggling, setToggling] = useState<number | null>(null);
+  const [repairing, setRepairing] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const router = useRouter();
 
@@ -165,6 +166,19 @@ export function UsersTable({
     if (res.error) setMsg({ type: "err", text: res.error });
     else {
       setMsg({ type: "ok", text: `${user.name} is now ${user.status === "active" ? "inactive" : "active"}.` });
+      router.refresh();
+    }
+  }
+
+  /** One-click fix for a "No access" row: restore the default grant set. */
+  async function handleRepair(user: UserRow) {
+    setRepairing(user.id);
+    setMsg(null);
+    const res = await repairStaffAccess(user.id);
+    setRepairing(null);
+    if (res.error) setMsg({ type: "err", text: `${user.name}: ${res.error}` });
+    else {
+      setMsg({ type: "ok", text: `${user.name}'s dashboard access was restored — they can sign in and work now.` });
       router.refresh();
     }
   }
@@ -195,6 +209,8 @@ export function UsersTable({
         onEdit={setEditing}
         onToggle={handleToggle}
         toggling={toggling}
+        onRepair={handleRepair}
+        repairing={repairing}
       />
 
       {/* Desktop: table */}
@@ -246,6 +262,18 @@ export function UsersTable({
                 <td>{formatDate(u.createdAt)}</td>
                 <td>
                   <div className="flex items-center justify-end gap-2">
+                    {u.noPerms && u.role !== "super_admin" && (
+                      <button
+                        type="button"
+                        onClick={() => handleRepair(u)}
+                        disabled={repairing === u.id}
+                        className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-100 disabled:opacity-50"
+                        aria-label={`Repair dashboard access for ${u.name}`}
+                      >
+                        <Wrench className="h-4 w-4" />
+                        {repairing === u.id ? "Repairing…" : "Repair access"}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => setEditing(u)}
