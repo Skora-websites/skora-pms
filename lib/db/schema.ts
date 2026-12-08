@@ -370,6 +370,11 @@ export const mailSettings = mysqlTable("mail_settings", {
   encryption: varchar("encryption", { length: 255 }),
   fromAddress: varchar("from_address", { length: 255 }),
   fromName: varchar("from_name", { length: 255 }),
+  /** Last SMTP send outcome, persisted so the Email Setup page can show the
+      admin WHY mail is failing without server-log access (migration 0047). */
+  lastError: varchar("last_error", { length: 500 }),
+  lastAttemptAt: timestamp("last_attempt_at"),
+  lastSuccessAt: timestamp("last_success_at"),
   createdAt: timestamp("created_at"),
   updatedAt: timestamp("updated_at"),
 });

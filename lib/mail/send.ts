@@ -11,6 +11,7 @@ import "server-only";
 
 import net from "node:net";
 import tls from "node:tls";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { mailSettings, companySettings } from "@/lib/db/schema";
 import { decryptSecret } from "@/lib/security/crypto";
@@ -102,6 +103,27 @@ export type MailSendResult = {
   error: string | null;
 };
 
+/** Persist the send outcome on the mail_settings row so the Email Setup page
+ *  can show the admin WHY mail is failing without server-log access. Best-
+ *  effort: never throws, never delays or breaks the send itself. */
+async function recordSendOutcome(ok: boolean, error: string | null): Promise<void> {
+  try {
+    const [row] = await db.select({ id: mailSettings.id }).from(mailSettings).limit(1);
+    if (!row) return;
+    await db
+      .update(mailSettings)
+      .set({
+        lastError: ok ? null : (error ?? "Unknown SMTP error").slice(0, 500),
+        lastAttemptAt: new Date(),
+        ...(ok ? { lastSuccessAt: new Date() } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(mailSettings.id, row.id));
+  } catch {
+    // Diagnostics must never break the send path.
+  }
+}
+
 /**
  * Like sendMail, but reports WHY a send failed so critical flows (OTP
  * verification) can show the user a real error instead of a silent
@@ -187,11 +209,13 @@ export async function sendMailDetailed(opts: {
 
     await smtpCommand(active, "QUIT", "221");
     active.end();
+    await recordSendOutcome(true, null);
     return { ok: true, reason: "ok", error: null };
   } catch (err) {
     socket.destroy();
     const message = err instanceof Error ? err.message : String(err);
     console.error("[mail] send failed:", message);
+    await recordSendOutcome(false, message);
     return { ok: false, reason: "send_failed", error: message };
   }
 }
