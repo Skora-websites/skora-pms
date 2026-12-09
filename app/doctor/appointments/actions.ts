@@ -32,7 +32,7 @@ import {
   weekdayName,
 } from "@/lib/queries/available-slots";
 import { todayStr } from "@/lib/utils";
-import { isBloodGroup, isCaseType, isConsentType } from "@/lib/constants";
+import { isAppointmentPaymentMethod, isBloodGroup, isCaseType, isConsentType } from "@/lib/constants";
 
 // ── Shared helpers ────────────────────────────────────────────────────────
 
@@ -269,6 +269,12 @@ export async function createAppointment(
   const intakeNotes = String(formData.get("intake_notes") ?? "").trim() || null;
   const consentType = String(formData.get("consent_type") ?? "").trim() || null;
   const mobileNumber = String(formData.get("mobile_number") ?? "").trim() || null;
+  // Payment method (booking audit round 3, item 1): "vendor" = Pay to Vendor —
+  // the patient settles with the vendor directly, the clinic records no income.
+  const paymentMethod = String(formData.get("payment_method") ?? "").trim() || null;
+  if (paymentMethod && !isAppointmentPaymentMethod(paymentMethod)) {
+    return { error: "Invalid payment method." };
+  }
 
   // Doctor-uploaded consent document (consent_type=upload). Validated early so
   // the doctor fixes it before any DB work happens.
@@ -413,6 +419,7 @@ export async function createAppointment(
         remarks,
         reason,
         intakeNotes,
+        paymentMethod,
         consentType: (consentType as never) ?? null,
         consentFile: consentFilePath,
         mobileNumber,

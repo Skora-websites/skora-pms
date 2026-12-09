@@ -311,6 +311,22 @@ export function BookAppointmentForm({
         </div>
 
         <div>
+          <label htmlFor="payment_method" className="label">Payment method</label>
+          <select id="payment_method" name="payment_method" className="input" defaultValue="pending">
+            <option value="pending">Pending — collect at the desk</option>
+            <option value="upi">UPI</option>
+            <option value="cash">Cash</option>
+            <option value="card">Card</option>
+            <option value="netbanking">Net banking</option>
+            <option value="vendor">Pay to Vendor</option>
+          </select>
+          <p className="mt-1 text-xs text-slate-400">
+            “Pay to Vendor” records that the patient settles directly with the vendor —
+            the clinic records no income for it.
+          </p>
+        </div>
+
+        <div>
           <label htmlFor="remarks" className="label">Remarks for receptionist</label>
           <textarea
             id="remarks"

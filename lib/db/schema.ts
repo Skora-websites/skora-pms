@@ -467,6 +467,9 @@ export const appointments = mysqlTable(
       .notNull(),
     reason: text("reason"),
     intakeNotes: text("intake_notes"),
+    /** How the visit will be paid (booking audit round 3, item 1) —
+        "vendor" = Pay to Vendor; null = legacy row / pay at desk. */
+    paymentMethod: varchar("payment_method", { length: 50 }),
     checkedInAt: timestamp("checked_in_at"),
     noShowAt: timestamp("no_show_at"),
     reminderSentAt: timestamp("reminder_sent_at"),

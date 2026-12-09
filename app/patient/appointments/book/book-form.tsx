@@ -25,6 +25,9 @@ type SlotCell = { time: string; available: boolean; reason: "booked" | "past" | 
 
 const initialState = { error: null as string | null };
 
+/** Quick-select day offsets for the date chips (Today … +5). */
+const QUICK_DAYS = [0, 1, 2, 3, 4, 5] as const;
+
 export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
   const [state, formAction, pending] = useActionState(createPatientAppointment, initialState);
   const displayName = `${doctor.salutation ? `${doctor.salutation} ` : ""}${doctor.name}`;
@@ -117,9 +120,36 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
         </div>
 
         <div>
-          <label htmlFor="date" className="label">
+          <label className="label">
             Date <span aria-hidden="true" className="text-red-500">*</span>
           </label>
+          {/* Quick-day chips (booking audit round 3, item 2): the native date
+              picker is unusable on some mobile webviews — the chips always
+              work, and the native input stays for any other date. */}
+          <div className="mb-2 flex flex-wrap gap-2">
+            {QUICK_DAYS.map((offset) => {
+              const d = new Date();
+              d.setDate(d.getDate() + offset);
+              const value = d.toLocaleDateString("en-CA");
+              const label = offset === 0 ? "Today" : offset === 1 ? "Tomorrow" : d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+              return (
+                <button
+                  key={offset}
+                  type="button"
+                  onClick={() => setDate(value)}
+                  aria-pressed={date === value}
+                  className={cn(
+                    "rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",
+                    date === value
+                      ? "border-brand-600 bg-brand-50 text-brand-700"
+                      : "border-slate-200 bg-white text-slate-500 hover:border-brand-300"
+                  )}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
           <input
             id="date"
             name="date"

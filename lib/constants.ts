@@ -23,6 +23,24 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export const isPaymentMethod = (x: string): x is PaymentMethod =>
   (PAYMENT_METHODS as readonly string[]).includes(x);
 
+/**
+ * Appointment payment methods (booking audit round 3, item 1): the booking
+ * form records HOW the visit will be paid. "pending" = collect at the desk
+ * later; "vendor" = the patient pays the vendor directly ("Pay to Vendor"),
+ * so the clinic records no income (mirrors test bookings §5.6).
+ */
+export const APPOINTMENT_PAYMENT_METHODS = [
+  "pending",
+  "upi",
+  "cash",
+  "card",
+  "netbanking",
+  "vendor",
+] as const;
+export type AppointmentPaymentMethod = (typeof APPOINTMENT_PAYMENT_METHODS)[number];
+export const isAppointmentPaymentMethod = (x: string): x is AppointmentPaymentMethod =>
+  (APPOINTMENT_PAYMENT_METHODS as readonly string[]).includes(x);
+
 export const APPOINTMENT_STATUSES = [
   "pending",
   "pending_consent",
