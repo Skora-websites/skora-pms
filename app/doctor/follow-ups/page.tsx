@@ -23,11 +23,12 @@ export default async function FollowUpsPage() {
   // Owner doctors + receptionists see the practice's follow-ups; a member
   // doctor sees strictly their own patients' follow-ups.
   const doctorIds = await listDoctorIdsFor(user, doctorId);
-  // Scheduling NEW follow-ups is a front-desk/owner task (schedule audit
-  // §2.2): a member doctor works the call list but does not create entries.
-  // The clinic-owner doctor resolves to themselves; a receptionist resolves
-  // to the practice owner.
-  const canCreateFollowUp = user.role === "receptionist" || user.id === doctorId;
+  // Scheduling NEW follow-ups is a front-desk task on this panel (live-site
+  // audit round 3): the "Clinic Owner" in the product's vocabulary is the
+  // BUSINESS OWNER — they create follow-ups from /admin/follow-ups. Every
+  // account on the doctor dashboard (anchor doctor included) works the call
+  // list without the create button; receptionists keep it here.
+  const canCreateFollowUp = user.role === "receptionist";
   const [followUps, reminders, patients] = await Promise.all([
     getFollowUps(doctorIds),
     getFollowUpReminders(doctorIds),
