@@ -14,6 +14,7 @@ change. Legend: ✅ verified live · ☐ pending manual device pass.
 | 0.2 | `app.json` `extra.apiBaseUrl` points at the backend; login captures `skora_session` into SecureStore | — | ✓ | ☐ |
 | 0.3 | MySQL reachable (`npm run db:check` passes); Redis optional (single-instance supported) | ✓ | — | ✅ |
 | 0.4 | `npm run sync:contracts` copies `packages/api-contracts` → `src/api-contracts.ts`; both repos typecheck | ✓ | ✓ | ✅ |
+| 0.5 | **Production rehearsal**: `npm run build` (✓ compiled) + `npm run start :3998`; smoke 10/10 ✅; SSE change-event streamed live (payload carries ms timestamps from migration 0048); NOTE — prod mode sets `Secure` on `skora_session`, so mobile MUST use an HTTPS base URL against a prod-mode backend (local dev stays http-friendly) | ✓ | ✓ (HTTPS) | ✅ |
 
 ## 1. Authentication & authorization (every entity)
 
@@ -33,7 +34,7 @@ Groups and their entities are in `doc/API_V1_INVENTORY.md` (66 entities).
 
 | # | Group | Entities | CRUD via API | Web UI | Mobile UI |
 |---|---|---|---|---|---|
-| 2.1 | Clinical core | appointments, consultations, followUpReminders, prescriptionRefillRequests, testBookings, doctorConsultPdfs | ✅ (appointments, testBookings verified) | `/admin/appointments` live badge ✅ | doctor queue/consultations screens (foreground re-sync) ☐ |
+| 2.1 | Clinical core | appointments, consultations, followUpReminders, prescriptionRefillRequests, testBookings, doctorConsultPdfs | read/update verified ✅; **create + delete run through the dedicated flows** (slot-conflict, duplicate-booking, consent, notifications — generic create now 403, verified) | `/admin/appointments` live badge ✅ | doctor queue/consultations screens (foreground re-sync) ☐ |
 | 2.2 | Consultation children | consultationSymptoms/Examinations/Diagnoses/LabTests/Medications/PrescriptionUploads, appointmentConsultConsents | ✅ smoke pattern | ☐ | EMR screen ☐ |
 | 2.3 | Patient records (staff-managed) | patientVitals, patientFamilyMembers, patientInsurancePolicies/Claims, patientMessages, medicalCertificates | ☐ | ☐ | records screens ☐ |
 | 2.4 | Masters | symptoms, examinations, diagnoses, labTests, medicines, tests | ✅ (medicines) | `/admin/shop/manage` live CRUD ✅ | Medicines browser ✅ |
@@ -58,10 +59,10 @@ Automated CRUD walk (create → read → list+search → guarded update → stal
 | 3.1 | Web write → mobile sees it: create via `/api/v1/medicines`, then `changes?since=<cursor>` returns it | scripted | ✅ |
 | 3.2 | Mobile pull advances cursor; next pull returns only the delta | scripted (second pull = 1 row) | ✅ |
 | 3.3 | Web page reflects shared-API writes: create medicine → visible on `/admin/shop`; delete → gone | scripted | ✅ |
-| 3.4 | Live SSE: edit a medicine while `/admin/shop/manage` is open → badge "Live — syncing with mobile", list re-renders | two browser windows / one browser + mobile | ☐ |
+| 3.4 | Live SSE: edit a medicine while `/admin/shop/manage` is open → badge "Live — syncing with mobile", list re-renders | two browser windows / one browser + mobile | ☐ (server-side pipeline verified in prod: create → `event: change` streamed ✅) |
 | 3.5 | Appointments: create/update via API while `/admin/appointments` open → page refreshes ≤1s | browser + API | ☐ |
 | 3.6 | Mobile foreground re-sync: edit on web, background the app, foreground → doctor lists re-pull | device/emulator | ☐ |
-| 3.7 | Multi-instance fan-out: run two web nodes with `REDIS_URL`; write on node A, SSE on node B fires | two terminals + `scripts/smoke-r6.ts` pattern | ☐ |
+| 3.7 | Multi-instance fan-out: run two web nodes with `REDIS_URL`; write on node A, SSE on node B fires | **verified**: two `next start` instances + local Redis; write on :3997 → `event: change` received on :3998 (payload carries the source instance id) | ✅ |
 | 3.8 | Cache invalidation: write → immediate read returns new value (epoch bump), stale list never served | scripted inside smoke | ✅ |
 
 ## 4. Conflict resolution
@@ -69,10 +70,10 @@ Automated CRUD walk (create → read → list+search → guarded update → stal
 | # | Check | How | Status |
 |---|---|---|---|
 | 4.1 | Update with fresh `expectedUpdatedAt` → 200 | smoke | ✅ |
-| 4.2 | Update with stale `expectedUpdatedAt` → 409 + current value in `details` | smoke (requires >1s between writes — MySQL TIMESTAMP is second-precision) | ✅ |
+| 4.2 | Update with stale `expectedUpdatedAt` → 409 + current value in `details` | smoke (sub-second now detectable — migration 0048 raised `updated_at` to TIMESTAMP(3)) | ✅ |
 | 4.3 | Web UI on 409: shows conflict message and reloads the row | edit same medicine from two windows | ☐ |
 | 4.4 | LWW default: two writes without guards → last write wins, no error | scripted | ✅ (implicit) |
-| 4.5 | Optional: migrate hot tables to `DATETIME(3)` for sub-second conflict detection | migration | ☐ |
+| 4.5 | Sub-second conflict detection: raise `updated_at` to `TIMESTAMP(3)` | migration `drizzle/0048_datetime3_updated_at_precision.sql` (62 tables, generated from information_schema); smoke now passes with a 30ms gap | ✅ |
 
 ## 5. Validation & error handling
 
@@ -80,7 +81,7 @@ Automated CRUD walk (create → read → list+search → guarded update → stal
 |---|---|---|---|
 | 5.1 | Unknown field → 422 with field path | smoke | ✅ |
 | 5.2 | Missing required field → 422 with zod message | curl bad payload | ✅ (smoke covers path) |
-| 5.3 | Invalid `since` → 400; non-syncable entity changes → 400 | curl | ☐ |
+| 5.3 | Invalid `since` → 400; non-syncable entity changes → 400 | curl: `?since=not-a-date` → 400; `billingLineItems/changes` → 400 "does not support incremental sync" | ✅ |
 | 5.4 | Invalid id (non-numeric) → 400; unknown id → 404 | curl | ✅ (404-after-delete in smoke) |
 | 5.5 | Network failure on mobile → error text rendered, no crash; status 0 mapped | airplane mode | ☐ |
 | 5.6 | Empty states render on both platforms (no rows) | fresh DB screen visit | ☐ |
@@ -99,11 +100,11 @@ Automated CRUD walk (create → read → list+search → guarded update → stal
 
 | # | Check | How | Status |
 |---|---|---|---|
-| 7.1 | Every create/update/delete writes an `audit_logs` row (`action=api_crud`) | check DB after smoke | ☐ |
+| 7.1 | Every create/update/delete writes an `audit_logs` row (`action=api_crud`) | DB query after a smoke run: 44 rows, one per write (entity/op/id metadata) | ✅ |
 | 7.2 | Practice scope: doctor A cannot list/get/update/delete doctor B's rows (404, not 200) | two doctor sessions | ☐ |
-| 7.3 | Filter/sort injection: arbitrary column names in query → 400, never SQL error | `?notAColumn=1`, `?sort=(select 1)` | ☐ |
-| 7.4 | Response never leaks internal columns (id/createdAt/updatedAt are writable-stripped; password hashes etc. come only via curated routes) | inspect payloads | ☐ |
-| 7.5 | `npm run check:permissions`, `check:api-inventory` still pass | repo scripts | ✅ (typecheck + existing checks green) |
+| 7.3 | Filter/sort injection: arbitrary column names in query → ignored or 400, never SQL error; values always parameterized | `?notAColumn=1` → 200 (ignored, whitelist); `?sort=(select 1)` → 200 (falls back to default sort); `?q=' OR 1=1#` → 200 (parameterized LIKE) | ✅ |
+| 7.4 | Response never leaks sensitive columns: `users.password` stripped from every response AND the Redis cache; `password`/`role` writes refused 422 (immutable); audit columns stripped from writes | smoke rows 11–13 + code (`sanitize`, `immutable` in registry/engine) | ✅ |
+| 7.5 | `npm run check:permissions`, `check:api-inventory`, `db:check` still pass | repo scripts | ✅ (all green incl. migration 0048) |
 
 ## Sign-off
 

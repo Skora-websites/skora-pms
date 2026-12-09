@@ -34,7 +34,7 @@
 | `users` | staff | staff | — | owners | — | — | name, email, mobileNumber | yes |
 | `notifications` | staff | staff | staff | staff | staff | — | title | yes |
 | `companySettings` | owners | owners | — | owners | — | — | — | yes |
-| `appointments` | staff | staff | staff | staff | — | practice | patientString, mobileNumber, remarks | yes |
+| `appointments` | staff | staff | — | staff | — | practice | patientString, mobileNumber, remarks | yes |
 | `symptoms` | staff | staff | staff | staff | staff | — | name | yes |
 | `examinations` | staff | staff | staff | staff | staff | — | name | yes |
 | `diagnoses` | staff | staff | staff | staff | staff | — | name | yes |
@@ -48,20 +48,20 @@
 | `blogImages` | staff | staff | staff | staff | staff | — | — | yes |
 | `incomeTypes` | owners | owners | owners | owners | owners | — | name | yes |
 | `expenseTypes` | owners | owners | owners | owners | owners | — | name | yes |
-| `billings` | staff | staff | staff | staff | — | practice | invoiceNumber | yes |
+| `billings` | staff | staff | — | staff | — | practice | invoiceNumber | yes |
 | `ledgerTransactions` | owners | owners | owners | owners | — | — | — | yes |
 | `transactions` | owners | owners | owners | owners | — | — | — | yes |
 | `vendors` | owners | owners | owners | owners | owners | — | name | yes |
 | `tests` | staff | staff | staff | staff | staff | — | name | yes |
-| `testBookings` | staff | staff | staff | staff | — | practice | paymentMethod | yes |
+| `testBookings` | staff | staff | — | staff | — | practice | paymentMethod | yes |
 | `testBookingTest` | staff | staff | staff | staff | staff | — | — | yes |
 | `billingTypes` | owners | owners | owners | owners | owners | — | name | yes |
 | `chatRooms` | staff | staff | — | — | — | — | name | yes |
 | `messages` | staff | staff | — | — | — | — | — | yes |
 | `userChatSettings` | staff | staff | staff | staff | staff | — | — | yes |
 | `favorites` | staff | staff | staff | staff | staff | — | — | yes |
-| `consultations` | staff | staff | staff | staff | — | practice | notes | yes |
-| `followUpReminders` | staff | staff | staff | staff | staff | practice | — | yes |
+| `consultations` | staff | staff | — | staff | — | practice | notes | yes |
+| `followUpReminders` | staff | staff | — | staff | staff | practice | — | yes |
 | `consultationSymptoms` | staff | staff | staff | staff | staff | — | — | yes |
 | `consultationExaminations` | staff | staff | staff | staff | staff | — | — | yes |
 | `consultationDiagnoses` | staff | staff | staff | staff | staff | — | — | yes |
@@ -85,7 +85,7 @@
 | `businessClinics` | owners | owners | owners | owners | owners | — | — | yes |
 | `clinicManagers` | owners | owners | owners | owners | owners | — | — | yes |
 | `receptionistClinics` | owners | owners | owners | owners | owners | — | — | yes |
-| `prescriptionRefillRequests` | staff | staff | staff | staff | — | practice | — | yes |
+| `prescriptionRefillRequests` | staff | staff | — | staff | — | practice | — | yes |
 | `billingLineItems` | staff | staff | staff | staff | staff | — | — | no |
 | `patientMessages` | staff | staff | staff | staff | staff | — | — | no |
 | `patientInsurancePolicies` | staff | staff | staff | staff | staff | — | — | yes |
@@ -108,8 +108,15 @@ RBAC tables (`permissions`, `roles`, `model_*`, `role_has_permissions`).
 
 Operation-level exclusions worth knowing:
 
-- `users` — no generic create/delete (the OTP registration flow owns user creation)
-- `appointments`, `consultations`, `billings`, `prescription_refill_requests` — no client delete (lifecycle runs through permission-gated actions)
+- Operation-level exclusions worth knowing:
+
+- `users` — no generic create/delete (the OTP registration flow owns user creation); the
+  `password` hash is never returned (stripped from every response and cache entry) and
+  `password` / `role` writes are refused with 422 (immutable columns)
+- `appointments`, `consultations`, `billings`, `testBookings`,
+  `prescription_refill_requests` — no generic CREATE either: booking/billing flows
+  enforce slot-conflict, duplicate-booking, consent, vendor and ledger invariants that a
+  generic insert would bypass (verified: generic create → 403)
 - `ledger_transactions`, `transactions`, `package_payments` — owners only; no client delete (money rows)
 - `sos_*` — staff read-only (the dispatch APIs own the lifecycle)
 - `chat_rooms`, `messages` — read-only (delivery has its own realtime flow)

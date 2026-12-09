@@ -33,10 +33,6 @@ function crud(roles: string[]) {
 function readOnly(roles: string[]) {
   return { list: roles, get: roles };
 }
-function noDelete(roles: string[]) {
-  return { list: roles, get: roles, create: roles, update: roles };
-}
-
 // ── Row scoping ───────────────────────────────────────────────────────────
 export type CrudCtx = {
   user: CurrentUser;
@@ -75,6 +71,13 @@ export type EntityConfig = {
   defaultSort?: string;
   /** Row-level scope applied to every query for this entity. */
   scope?: (ctx: CrudCtx) => Promise<SQL[]>;
+  /** Columns never included in any response (e.g. password hashes). */
+  hidden?: string[];
+  /**
+   * Columns the shared API refuses to write (422): identity fields whose
+   * lifecycle belongs to dedicated flows (password hashing, role grants).
+   */
+  immutable?: string[];
   /** Per-field zod overrides forwarded to drizzle-zod (rare). */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   overrides?: Record<string, any>;
@@ -95,14 +98,26 @@ export const REGISTRY: Record<string, EntityConfig> = {
     table: schema.users,
     ops: { list: STAFF, get: STAFF, update: OWNERS },
     searchColumns: ["name", "email", "mobileNumber"],
+    // The password hash never leaves the server, and neither it nor the role
+    // enum is writable here: password hashing belongs to the auth flows and
+    // role changes to the RBAC panels — otherwise PUT would be a privilege
+    // escalation primitive (owner -> super_admin) and an account-takeover
+    // primitive (overwrite a known hash).
+    hidden: ["password"],
+    immutable: ["password", "role"],
   },
   notifications: { table: schema.notifications, ops: crud(STAFF), searchColumns: ["title"] },
   companySettings: { table: schema.companySettings, ops: { list: OWNERS, get: OWNERS, update: OWNERS } },
 
   // ── Clinical core (practice-scoped) ───────────────────────────────────
+  // CREATION of the invariant-heavy clinical entities stays OFF the generic
+  // surface: booking enforces slot-conflict + duplicate checks, consent
+  // links, notifications and revalidation (app/doctor/appointments/actions.ts);
+  // consultations/billing/refills/follow-ups likewise have dedicated flows.
+  // Reads and updates are shared; lifecycle writes go through those flows.
   appointments: {
     table: schema.appointments,
-    ops: noDelete(STAFF),
+    ops: { list: STAFF, get: STAFF, update: STAFF },
     searchColumns: ["patientString", "mobileNumber", "remarks"],
     filterColumns: ["doctorId", "patientId", "date", "caseType", "status"],
     defaultSort: "date",
@@ -110,20 +125,20 @@ export const REGISTRY: Record<string, EntityConfig> = {
   },
   consultations: {
     table: schema.consultations,
-    ops: noDelete(STAFF),
+    ops: { list: STAFF, get: STAFF, update: STAFF },
     searchColumns: ["notes"],
     filterColumns: ["doctorId", "patientId", "appointmentId"],
     ...doctorScoped(),
   },
   followUpReminders: {
     table: schema.followUpReminders,
-    ops: crud(STAFF),
+    ops: { list: STAFF, get: STAFF, update: STAFF, delete: STAFF },
     filterColumns: ["doctorId", "patientId", "status"],
     ...doctorScoped(),
   },
   prescriptionRefillRequests: {
     table: schema.prescriptionRefillRequests,
-    ops: noDelete(STAFF),
+    ops: { list: STAFF, get: STAFF, update: STAFF },
     filterColumns: ["doctorId", "patientId", "status"],
     ...doctorScoped(),
   },
@@ -164,7 +179,7 @@ export const REGISTRY: Record<string, EntityConfig> = {
   // ── Billing & finance (owners; ledger rows are money — no client delete) ─
   billings: {
     table: schema.billings,
-    ops: { list: STAFF, get: STAFF, create: STAFF, update: STAFF },
+    ops: { list: STAFF, get: STAFF, update: STAFF },
     searchColumns: ["invoiceNumber"],
     filterColumns: ["doctorId", "patientId", "status"],
     ...doctorScoped(),
@@ -192,9 +207,11 @@ export const REGISTRY: Record<string, EntityConfig> = {
   supportVideos: { table: schema.supportVideos, ops: crud(OWNERS), searchColumns: ["title"] },
 
   // ── Lab test bookings (practice-scoped; join table gets plain CRUD) ─────
+  // Creation runs through the patient lab-test booking flow (vendor + ledger
+  // logic); the generic surface reads/updates.
   testBookings: {
     table: schema.testBookings,
-    ops: noDelete(STAFF),
+    ops: { list: STAFF, get: STAFF, update: STAFF },
     searchColumns: ["paymentMethod"],
     filterColumns: ["doctorId", "patientId", "vendorId"],
     defaultSort: "bookingDate",

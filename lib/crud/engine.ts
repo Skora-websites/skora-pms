@@ -102,6 +102,12 @@ function validatePayload(
   for (const [key, value] of Object.entries(body)) {
     if (WRITE_STRIPPED.includes(key)) continue;
     if (key === "expectedUpdatedAt") continue;
+    if (cfg.immutable?.includes(key)) {
+      throw new CrudError(
+        `"${key}" is managed by the app's own flows and cannot be written through the shared API`,
+        422
+      );
+    }
     if (mode === "update" && !(key in cfg.table)) {
       throw new CrudError(`Unknown field "${key}"`, 422);
     }
@@ -132,6 +138,20 @@ function column(cfg: EntityConfig, key: string): any {
 
 function hasColumn(cfg: EntityConfig, key: string): boolean {
   return Boolean(cfg.table[key]);
+}
+
+/**
+ * Columns that must never appear in a response (secrets). Applied to every
+ * row the engine returns — list, get, changes and write read-backs — BEFORE
+ * caching, so Redis never holds them either.
+ */
+function sanitize(cfg: EntityConfig, rows: Row[]): Row[] {
+  if (!cfg.hidden?.length) return rows;
+  return rows.map((row) => {
+    const out = { ...row };
+    for (const key of cfg.hidden!) delete out[key];
+    return out;
+  });
 }
 
 // ── READ ──────────────────────────────────────────────────────────────────
@@ -203,7 +223,7 @@ export async function listEntity(
     .where(where);
   const total = Number(countRows[0]?.total ?? 0);
 
-  const result = { rows, total, page, pageSize };
+  const result = { rows: sanitize(cfg, rows), total, page, pageSize };
   await cacheSetList(entity, hash, result);
   return result;
 }
@@ -224,8 +244,9 @@ export async function getEntity(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rows = await (db.select().from(cfg.table) as any).where(and(...conditions)).limit(1);
   if (!rows.length) throw new CrudError("Not found", 404);
-  await cacheSetRow(entity, id, rows[0]);
-  return rows[0];
+  const [clean] = sanitize(cfg, [rows[0] as Row]);
+  await cacheSetRow(entity, id, clean);
+  return clean;
 }
 
 // ── WRITE ─────────────────────────────────────────────────────────────────
@@ -356,7 +377,9 @@ export async function listChanges(
     .orderBy(asc(cfg.table.updatedAt))
     .limit(500);
 
+  const clean = sanitize(cfg, rows as Row[]);
+
   const last = rows[rows.length - 1] as Row | undefined;
   const nextCursor = last?.updatedAt ? new Date(last.updatedAt).toISOString() : since;
-  return { rows, nextCursor };
+  return { rows: clean, nextCursor };
 }

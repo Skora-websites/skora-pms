@@ -89,8 +89,15 @@ RBAC tables (\`permissions\`, \`roles\`, \`model_*\`, \`role_has_permissions\`).
 
 Operation-level exclusions worth knowing:
 
-- \`users\` — no generic create/delete (the OTP registration flow owns user creation)
-- \`appointments\`, \`consultations\`, \`billings\`, \`prescription_refill_requests\` — no client delete (lifecycle runs through permission-gated actions)
+- Operation-level exclusions worth knowing:
+
+- \`users\` — no generic create/delete (the OTP registration flow owns user creation); the
+  \`password\` hash is never returned (stripped from every response and cache entry) and
+  \`password\` / \`role\` writes are refused with 422 (immutable columns)
+- \`appointments\`, \`consultations\`, \`billings\`, \`testBookings\`,
+  \`prescription_refill_requests\` — no generic CREATE either: booking/billing flows
+  enforce slot-conflict, duplicate-booking, consent, vendor and ledger invariants that a
+  generic insert would bypass (verified: generic create → 403)
 - \`ledger_transactions\`, \`transactions\`, \`package_payments\` — owners only; no client delete (money rows)
 - \`sos_*\` — staff read-only (the dispatch APIs own the lifecycle)
 - \`chat_rooms\`, \`messages\` — read-only (delivery has its own realtime flow)

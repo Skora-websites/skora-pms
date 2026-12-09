@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { Check, ChevronRight, X, Rocket } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,15 +14,35 @@ export type OnboardingStep = {
 
 const DISMISS_KEY = "skora-onboarding-dismissed";
 
+/** localStorage flag: the user dismissed the setup checklist. */
+function subscribeDismiss(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+
+function getDismissSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(DISMISS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** Server snapshot: the checklist is visible until dismissed. */
+function getDismissServerSnapshot(): boolean {
+  return false;
+}
+
 /**
  * First-run setup checklist for the business owner (audit UX §7.2.2).
  *
  * Server pages compute each step's `done` from real entity counts, so the
  * checklist reflects actual progress rather than clicks. Dismissal is
- * per-browser (localStorage): the card auto-hides once every step is done,
- * so dismissal only needs to survive until then. Rendering nothing when all
- * steps are complete happens server-side — this component is not even
- * mounted in that case.
+ * per-browser (localStorage) — read via useSyncExternalStore, the same
+ * pattern the sidebar promo card uses: the server snapshot keeps SSR and the
+ * first client render identical (card shown), so a previously-dismissed card
+ * hides post-mount instead of throwing a hydration mismatch. Never read
+ * localStorage during the render body.
  */
 export function OnboardingChecklist({
   steps,
@@ -31,19 +51,15 @@ export function OnboardingChecklist({
   steps: OnboardingStep[];
   businessName: string;
 }) {
-  // Mounted pattern: the initializer MUST NOT read localStorage — on the
-  // server it evaluates to null (card hidden) while the client's first
-  // render would see a real value and render the card, tripping React's
-  // hydration mismatch #418 on /admin (the card tree regenerated on the
-  // client every load). Null ⇒ hidden until the effect reads the flag.
-  const [dismissed, setDismissed] = useState<boolean | null>(null);
+  const storedDismissed = useSyncExternalStore(
+    subscribeDismiss,
+    getDismissSnapshot,
+    getDismissServerSnapshot
+  );
+  const [dismissed, setDismissed] = useState(false);
+  const isDismissed = storedDismissed || dismissed;
 
-  useEffect(() => {
-    setDismissed(window.localStorage.getItem(DISMISS_KEY) === "1");
-  }, []);
-
-  // Avoid a flash: render nothing until localStorage has been read.
-  if (dismissed === null || dismissed) return null;
+  if (isDismissed) return null;
 
   const doneCount = steps.filter((s) => s.done).length;
   const next = steps.find((s) => !s.done);
@@ -53,7 +69,11 @@ export function OnboardingChecklist({
       <button
         type="button"
         onClick={() => {
-          window.localStorage.setItem(DISMISS_KEY, "1");
+          try {
+            window.localStorage.setItem(DISMISS_KEY, "1");
+          } catch {
+            // Storage unavailable — still hide it for this page view.
+          }
           setDismissed(true);
         }}
         aria-label="Dismiss setup checklist"

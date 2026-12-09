@@ -134,6 +134,14 @@ if (id) {
 r = await call("GET", "/api/v1/sessions");
 check("unregistered entity (sessions) → 404", r.status === 404, `got ${r.status}`);
 
+// 11. Sensitive-column protections on `users`
+r = await call("GET", "/api/v1/users?pageSize=1");
+check("users list omits password hashes", r.status === 200 && !(JSON.stringify(r.json?.data?.rows ?? [])).includes('"password"'));
+r = await call("PUT", "/api/v1/users/1", { role: "super_admin" });
+check("role escalation via generic PUT → 422", r.status === 422, `got ${r.status}`);
+r = await call("PUT", "/api/v1/users/1", { password: "attacker-hash" });
+check("password overwrite via generic PUT → 422", r.status === 422, `got ${r.status}`);
+
 // cleanup: remove any scratch rows left over
 await pool.query("DELETE FROM categories WHERE name LIKE 'smoke-%'");
 await pool.query("DELETE FROM sessions WHERE id = ?", [jti]);

@@ -18,6 +18,9 @@ against live Next dev + MySQL, 2026-12-08.
 | Mobile CRUD client + offline outbox + incremental pull | skora-mobile `src/crud.ts` |
 | E2E smoke test | `scripts/smoke-api-v1.mjs` (`npm run smoke:api`) |
 | Generated API inventory (from the live registry) | `scripts/generate-api-v1-inventory.ts` (`npm run api:v1-inventory`) → `doc/API_V1_INVENTORY.md` |
+| Sub-second conflict detection migration | `scripts/generate-datetime3-migration.mjs` → `drizzle/0048_datetime3_updated_at_precision.sql` (62 tables, applied); `lib/db/schema.ts` updated to `fsp: 3` |
+| Production rehearsal | build ✓, `next start` smoke 10/10 ✓, SSE change-event streamed in prod mode ✓. Deployment note: prod sets `Secure` on `skora_session` → mobile needs an HTTPS `apiBaseUrl` against prod (Cloudflare edge guide already assumes HTTPS) |
+| Sensitive-column protection | `hidden` / `immutable` columns in the registry; users: password hash stripped from responses+cache, password/role writes → 422 (smoke 13/13 total) |
 | Per-feature verification checklist | `doc/SHARED_API_VERIFICATION_CHECKLIST.md` |
 | Contracts sync script | `scripts/sync-api-contracts.mjs` |
 | First wired screen — mobile Medicines browser on the shared API | skora-mobile `src/crud-screens.tsx` + `app/doctor/medicines.tsx` (+ nav row in `app/doctor/(tabs)/index.tsx`) |
