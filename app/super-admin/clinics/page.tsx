@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { requireRole } from "@/lib/auth/guard";
-import { getClinics, getDoctorOptions } from "@/lib/queries/super-admin";
+import { getClinics, getDoctorOptions, getDoctorsForClinics } from "@/lib/queries/super-admin";
 import { PageHeader } from "@/components/ui/dashboard-ui";
 import { ClinicsPanel } from "./clinics-panel";
 
@@ -9,6 +9,8 @@ export const metadata: Metadata = { title: "Manage Clinics · Super Admin" };
 export default async function ClinicsPage() {
   await requireRole(["super_admin"]);
   const [clinics, doctors] = await Promise.all([getClinics(), getDoctorOptions()]);
+  // Sub-list (clinics audit): every clinic card expands to its doctor members.
+  const doctorMap = await getDoctorsForClinics(clinics.map((c) => c.id));
 
   const rows = clinics.map((c) => ({
     id: c.id,
@@ -21,6 +23,7 @@ export default async function ClinicsPage() {
     clinicLogo: c.clinicLogo,
     createdAt: c.createdAt ? c.createdAt.toISOString() : null,
     doctorName: c.doctorName,
+    doctors: doctorMap.get(c.id) ?? [],
   }));
 
   return (

@@ -9,6 +9,14 @@ import { formatINR, formatDate } from "@/lib/utils";
 
 const initialState = { error: null as string | null };
 
+type ClinicDoctorLink = {
+  clinicId: number;
+  doctorId: number;
+  doctorName: string;
+  specialization: string | null;
+  isActive: boolean | null;
+};
+
 type ClinicRow = {
   id: number;
   clinicName: string;
@@ -20,6 +28,8 @@ type ClinicRow = {
   doctorName: string;
   doctorId: number;
   clinicLogo: string | null;
+  /** Sub-list (clinics audit): doctor members beyond the owner. */
+  doctors: ClinicDoctorLink[];
 };
 
 type DoctorOption = { id: number; name: string };
@@ -212,6 +222,36 @@ export function ClinicsPanel({
                     <Phone className="h-4 w-4 flex-shrink-0 text-brand-700" /> {c.phone}
                   </p>
                 </div>
+                <details className="mt-4 group border-t border-slate-100 pt-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-500 transition-colors hover:text-brand-800">
+                    <span>Doctors ({c.doctors.length + 1})</span>
+                    <span className="text-[10px] text-slate-400 group-open:hidden">show ▾</span>
+                    <span className="hidden text-[10px] text-slate-400 group-open:inline">hide ▴</span>
+                  </summary>
+                  <ul className="mt-2 space-y-1.5">
+                    <li className="flex items-center justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-slate-600">{c.doctorName}</span>
+                      <span className="flex-shrink-0 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-semibold text-brand-800">Owner</span>
+                    </li>
+                    {c.doctors.map((m) => (
+                      <li key={m.doctorId} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate text-slate-600">
+                          {m.doctorName}
+                          {m.specialization && <span className="ml-1 text-slate-400">· {m.specialization}</span>}
+                        </span>
+                        <span className="flex flex-shrink-0 items-center gap-1.5">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">Member</span>
+                          {m.isActive === false && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-400">inactive</span>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                    {c.doctors.length === 0 && (
+                      <li className="text-xs text-slate-400">No other doctors at this clinic.</li>
+                    )}
+                  </ul>
+                </details>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
                   <span className="font-semibold text-brand-800">{formatINR(c.consultationFee)} / visit</span>
                   <span>Since {formatDate(c.createdAt)}</span>

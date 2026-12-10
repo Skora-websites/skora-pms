@@ -1,9 +1,10 @@
 import { cache } from "react";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   users,
   doctorClinics,
+  clinicDoctors,
   billings,
   auditLogs,
   blogs,
@@ -14,6 +15,95 @@ import {
   landingItems,
 } from "@/lib/db/schema";
 
+
+/**
+ * Sub-list data for the Manage doctors cards: every clinic the listed
+ * doctors OWN or are a MEMBER of, grouped per doctor. The owner relation
+ * wins over a duplicate membership row (the owner holds a member row too,
+ * migration 0004).
+ */
+export type DoctorClinicLink = {
+  clinicId: number;
+  clinicName: string;
+  relation: "owner" | "member";
+  isActive: boolean | null;
+};
+
+export async function getClinicsForDoctors(doctorIds: number[]): Promise<Map<number, DoctorClinicLink[]>> {
+  const ids = doctorIds.filter((id) => Number.isInteger(id) && id > 0);
+  if (ids.length === 0) return new Map();
+  const [owned, memberships] = await Promise.all([
+    db
+      .select({
+        doctorId: doctorClinics.doctorId,
+        clinicId: doctorClinics.id,
+        clinicName: doctorClinics.clinicName,
+        isActive: doctorClinics.isActive,
+      })
+      .from(doctorClinics)
+      .where(inArray(doctorClinics.doctorId, ids)),
+    db
+      .select({
+        doctorId: clinicDoctors.doctorId,
+        clinicId: clinicDoctors.clinicId,
+        clinicName: doctorClinics.clinicName,
+        isActive: clinicDoctors.isActive,
+      })
+      .from(clinicDoctors)
+      .innerJoin(doctorClinics, eq(doctorClinics.id, clinicDoctors.clinicId))
+      .where(inArray(clinicDoctors.doctorId, ids)),
+  ]);
+
+  const map = new Map<number, DoctorClinicLink[]>() ;
+  const seen = new Set<string>();
+  const push = (doctorId: number, link: DoctorClinicLink) => {
+    const key = `${doctorId}:${link.clinicId}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    const list = map.get(doctorId) ?? [];
+    list.push(link);
+    map.set(doctorId, list);
+  };
+  for (const r of owned) push(r.doctorId, { clinicId: r.clinicId, clinicName: r.clinicName, relation: "owner", isActive: r.isActive });
+  for (const r of memberships) push(r.doctorId, { clinicId: r.clinicId, clinicName: r.clinicName, relation: "member", isActive: r.isActive });
+  return map;
+}
+
+/**
+ * Sub-list data for the Manage clinics cards: the doctor members of the
+ * listed clinics (the clinic OWNER comes from the clinic row itself and is
+ * rendered separately by the panel).
+ */
+export type ClinicDoctorLink = {
+  clinicId: number;
+  doctorId: number;
+  doctorName: string;
+  specialization: string | null;
+  isActive: boolean | null;
+};
+
+export async function getDoctorsForClinics(clinicIds: number[]): Promise<Map<number, ClinicDoctorLink[]>> {
+  const ids = clinicIds.filter((id) => Number.isInteger(id) && id > 0);
+  if (ids.length === 0) return new Map();
+  const members = await db
+    .select({
+      clinicId: clinicDoctors.clinicId,
+      doctorId: users.id,
+      doctorName: users.name,
+      specialization: users.specialization,
+      isActive: clinicDoctors.isActive,
+    })
+    .from(clinicDoctors)
+    .innerJoin(users, eq(users.id, clinicDoctors.doctorId))
+    .where(inArray(clinicDoctors.clinicId, ids));
+  const map = new Map<number, ClinicDoctorLink[]>();
+  for (const r of members) {
+    const list = map.get(r.clinicId) ?? [];
+    list.push({ clinicId: r.clinicId, doctorId: r.doctorId, doctorName: r.doctorName, specialization: r.specialization, isActive: r.isActive });
+    map.set(r.clinicId, list);
+  }
+  return map;
+}
 
 export const getSuperAdminStats = cache(async () => {
   const [doctors, patients, staff, clinics, blogsCount, openTickets] =
