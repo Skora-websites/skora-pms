@@ -5,8 +5,13 @@
  * same service that powers LHC-Forms autocomplete widgets):
  *
  *   /api/icd10cm/v3/search    → diagnoses with real ICD-10-CM codes
- *   /api/conditions/v3/search → medical-condition names (history/symptoms)
+ *   /api/conditions/v3/search → medical-condition names (history)
  *   /api/rxterms/v3/search    → drug names from RxNorm (RxTerms)
+ *   /api/loinc_items/v3/search → lab tests (LOINC — note the _items suffix;
+ *                                the bare `loinc` path 404s, verified live)
+ *
+ * Symptoms and examination findings also come from ICD-10-CM, filtered to
+ * chapter 18 (R00–R99, "symptoms, signs…") — fetchIcd10Signs below.
  *
  * US/global terminologies — none of them index Indian brands, which is why
  * the medicines picker merges this live source with the Indian brand
@@ -50,14 +55,19 @@ const slug = (s: string): string =>
 /** In-process TTL cache — NLM is a shared public service; don't hammer it. */
 const cache = new Map<string, { at: number; items: IndiaItem[] }>();
 
-/** Raw cell rows for one query (no cache — each fetcher caches its items). */
-async function fetchRows(
+/**
+ * Raw `[total, ids, extra, rows]` payload for one query (uncached — each
+ * fetcher caches its items). Split from fetchRows so sources that carry
+ * their codes in the ids array (LOINC) can reach position 1.
+ */
+async function fetchPayload(
   source: IndiaKind,
   path: string,
   query: string,
-  extra: Record<string, string> = {}
-): Promise<string[][]> {
-  const params = new URLSearchParams({ terms: query, maxList: String(MAX_LIST), ...extra });
+  extra: Record<string, string> = {},
+  maxList = MAX_LIST
+): Promise<unknown[]> {
+  const params = new URLSearchParams({ terms: query, maxList: String(maxList), ...extra });
   const url = `${BASE}${path}?${params.toString()}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), INDIA_API_TIMEOUT_MS);
@@ -66,7 +76,7 @@ async function fetchRows(
     if (!res.ok) throw new IndiaUpstreamError(source, res.status, res.statusText);
     const payload = ResponseSchema.safeParse(await res.json());
     if (!payload.success) throw new IndiaUpstreamError(source, 0, "malformed live response");
-    return rowsOf(payload.data);
+    return payload.data;
   } catch (err) {
     if (err instanceof IndiaUpstreamError) throw err;
     const message = err instanceof Error ? err.message : "fetch failed";
@@ -74,6 +84,17 @@ async function fetchRows(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Raw cell rows for one query (no cache — each fetcher caches its items). */
+async function fetchRows(
+  source: IndiaKind,
+  path: string,
+  query: string,
+  extra: Record<string, string> = {},
+  maxList = MAX_LIST
+): Promise<string[][]> {
+  return rowsOf(await fetchPayload(source, path, query, extra, maxList));
 }
 
 /** Cache lookup + store helpers keyed by the fetcher's kind + query. */
@@ -139,4 +160,61 @@ export async function fetchRxTerms(query: string): Promise<IndiaItem[]> {
     form: /\((.*?)\)/.exec(name)?.[1] ?? undefined,
   }));
   return writeCache("medicines", query, items);
+}
+
+/**
+ * Symptoms & examination findings → ICD-10-CM chapter 18 (R00–R99, "symptoms,
+ * signs and abnormal clinical findings"). The R-filter keeps the picker
+ * clinical: a plain ICD-10 search for "fever" also returns "Rheumatic fever",
+ * which is a diagnosis, not the symptom the doctor means to type.
+ */
+export function icd10SignsFromRows(rows: string[][]): IndiaItem[] {
+  return rows
+    .filter(([code]) => code.startsWith("R"))
+    .map(([code, name]) => ({
+      id: code || slug(name),
+      label: name,
+      code: code || null,
+      detail: "ICD-10-CM · signs & symptoms (R00–R99)",
+    }));
+}
+
+export async function fetchIcd10Signs(query: string): Promise<IndiaItem[]> {
+  const memo = readCache("symptoms", query);
+  if (memo) return memo;
+  // Request a wider slice than the picker shows: the R-filter drops every
+  // non-sign row, so ~40 raw rows typically leave ~10 clinical findings.
+  const rows = await fetchRows("symptoms", "/icd10cm/v3/search", query, { sf: "code,name" }, 40);
+  return writeCache("symptoms", query, icd10SignsFromRows(rows));
+}
+
+/**
+ * LOINC payload → picker items (label = short name, code = LOINC number).
+ * Mapped positionally over the RAW rows — not rowsOf — because the ids
+ * array aligns with the unfiltered row matrix and a filtered middle row
+ * would shift every later code onto the wrong test.
+ */
+export function loincItemsFromPayload(payload: unknown): IndiaItem[] {
+  if (!Array.isArray(payload) || payload.length < 4 || !Array.isArray(payload[3])) return [];
+  const ids = Array.isArray(payload[1]) ? payload[1].map(cell) : [];
+  const items: IndiaItem[] = [];
+  (payload[3] as unknown[]).forEach((row, i) => {
+    if (!Array.isArray(row)) return;
+    const label = cell(row[0]);
+    if (!label || /^deprecated\b/i.test(label)) return;
+    const code = ids[i] || null;
+    items.push({ id: code ?? slug(label), label, code, detail: "LOINC · laboratory terminology" });
+  });
+  return items;
+}
+
+/**
+ * Lab tests → LOINC, the international lab terminology (keyless). The NLM
+ * service is `loinc_items` — the bare `loinc` path 404s (verified live).
+ */
+export async function fetchLoinc(query: string): Promise<IndiaItem[]> {
+  const memo = readCache("lab-tests", query);
+  if (memo) return memo;
+  const payload = await fetchPayload("lab-tests", "/loinc_items/v3/search", query, {}, 25);
+  return writeCache("lab-tests", query, loincItemsFromPayload(payload));
 }

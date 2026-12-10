@@ -29,7 +29,13 @@ const KIND_HINT: Record<IndiaKind, string> = {
 const SOURCE_LABEL: Record<string, string> = {
   dataset: "committed Indian snapshot",
   "nlm-icd10cm": "NLM ICD-10-CM · live, no key",
+  "nlm-icd10cm+dataset": "NLM ICD-10-CM + snapshot",
+  "nlm-icd10cm-signs": "NLM ICD-10-CM signs · live, no key",
+  "nlm-icd10cm-signs+dataset": "NLM ICD-10-CM signs + snapshot",
   "nlm-conditions": "NLM conditions · live, no key",
+  "nlm-conditions+dataset": "NLM conditions + snapshot",
+  "nlm-loinc": "NLM LOINC lab tests · live, no key",
+  "nlm-loinc+dataset": "NLM LOINC + snapshot",
   "nlm-rxterms+dataset": "NLM RxTerms + Indian brands · live, no key",
   "live+dataset": "operator gateway + snapshot",
 };

@@ -10,16 +10,10 @@ import {
   categories,
   supportTickets,
   supportVideos,
-  symptoms,
-  examinations,
-  diagnoses,
-  labTests,
-  medicines,
   landingSections,
   landingItems,
 } from "@/lib/db/schema";
 
-export type MasterKind = "symptoms" | "examinations" | "diagnoses" | "lab-tests" | "medicines";
 
 export const getSuperAdminStats = cache(async () => {
   const [doctors, patients, staff, clinics, blogsCount, openTickets] =
@@ -289,59 +283,6 @@ export const getUsersCount = cache(async (role?: string, search?: string) => {
     .from(users)
     .where(where);
   return Number(row?.count ?? 0);
-});
-
-export const getMasterCounts = cache(async () => {
-  const [sym, ex, diag, lab, med, sections] = await Promise.all([
-    db.select({ count: sql<number>`count(*)` }).from(symptoms),
-    db.select({ count: sql<number>`count(*)` }).from(examinations),
-    db.select({ count: sql<number>`count(*)` }).from(diagnoses),
-    db.select({ count: sql<number>`count(*)` }).from(labTests),
-    db.select({ count: sql<number>`count(*)` }).from(medicines),
-    db.select({ count: sql<number>`count(*)` }).from(landingSections),
-  ]);
-  return {
-    symptoms: Number(sym[0]?.count ?? 0),
-    examinations: Number(ex[0]?.count ?? 0),
-    diagnoses: Number(diag[0]?.count ?? 0),
-    labTests: Number(lab[0]?.count ?? 0),
-    medicines: Number(med[0]?.count ?? 0),
-    landingSections: Number(sections[0]?.count ?? 0),
-  };
-});
-
-// ── Master data rows (for the admin CRUD panel) ─────────────────────────────
-
-export type MasterRow = {
-  id: number;
-  name: string;
-  strength: string | null;
-  form: string | null;
-  unit: string | null;
-};
-
-export const getMasterData = cache(async (kind: MasterKind): Promise<MasterRow[]> => {
-  const rows = await (async () => {
-    switch (kind) {
-      case "symptoms":
-        return db.select().from(symptoms).orderBy(asc(symptoms.name));
-      case "examinations":
-        return db.select().from(examinations).orderBy(asc(examinations.name));
-      case "diagnoses":
-        return db.select().from(diagnoses).orderBy(asc(diagnoses.name));
-      case "lab-tests":
-        return db.select().from(labTests).orderBy(asc(labTests.name));
-      case "medicines":
-        return db.select().from(medicines).orderBy(asc(medicines.name));
-    }
-  })();
-  return rows.map((r) => ({
-    id: r.id,
-    name: r.name,
-    strength: "strength" in r && typeof r.strength === "string" ? r.strength : null,
-    form: "form" in r && typeof r.form === "string" ? r.form : null,
-    unit: "unit" in r && typeof r.unit === "string" ? r.unit : null,
-  }));
 });
 
 // ── Categories / Blogs ──────────────────────────────────────────────────────

@@ -8,7 +8,6 @@ import {
   Headset,
   UserPlus,
   ArrowUpRight,
-  ClipboardList,
   PanelsTopLeft,
   ShieldCheck,
   MailWarning,
@@ -105,7 +104,6 @@ export default async function SuperAdminDashboardPage() {
           {[
             { icon: UserPlus, label: "Register Doctor", hint: "Create practitioner", href: "/super-admin/users" },
             { icon: Building2, label: "Add Clinic", hint: "Register facility", href: "/super-admin/clinics" },
-            { icon: ClipboardList, label: "Masters Data", hint: "Specialties & tests", href: "/super-admin/masters" },
             { icon: ShieldCheck, label: "Audit Logs", hint: "Security & access", href: "/super-admin/audit-logs" },
             { icon: Newspaper, label: "Blog & Content", hint: "Health articles", href: "/super-admin/blogs" },
             { icon: PanelsTopLeft, label: "Landing Page", hint: "Marketing CMS", href: "/super-admin/landing" },

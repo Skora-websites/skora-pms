@@ -13,7 +13,7 @@
  */
 
 import { searchDataset } from "./dataset";
-import { fetchConditions, fetchIcd10Cm, fetchRxTerms } from "./live";
+import { fetchConditions, fetchIcd10Cm, fetchIcd10Signs, fetchLoinc, fetchRxTerms } from "./live";
 import { assertIndiaEnabled, fetchLiveItems, isLiveProvider } from "./provider";
 import type { IndiaItem, IndiaKind, IndiaSearchResult } from "./types";
 
@@ -27,6 +27,9 @@ const LIVE_SOURCES: Partial<
   diagnoses: { fetch: fetchIcd10Cm, provider: "nlm-icd10cm" },
   history: { fetch: fetchConditions, provider: "nlm-conditions" },
   medicines: { fetch: fetchRxTerms, provider: "nlm-rxterms" },
+  symptoms: { fetch: fetchIcd10Signs, provider: "nlm-icd10cm-signs" },
+  examinations: { fetch: fetchIcd10Signs, provider: "nlm-icd10cm-signs" },
+  "lab-tests": { fetch: fetchLoinc, provider: "nlm-loinc" },
 };
 
 /** Long or digit-heavy queries are treated as free prose, not a term lookup. */
@@ -97,7 +100,18 @@ export async function searchIndia(kind: IndiaKind, query: string, limit = 10): P
           }
           return { data, cached: false, provider: "nlm-rxterms+dataset", notice: NOTICE };
         }
-        return { data: items, cached: false, provider: live.provider, notice: NOTICE };
+        // Live first, then snapshot rows the live source did not already
+        // return — the Indian snapshot (Indian brands, local lab names,
+        // NAMASTE terms) stays visible behind the keyless-API results on
+        // EVERY kind, not just medicines.
+        const seen = new Set(items.map((i) => i.label.toLowerCase()));
+        const local = searchDataset(kind, q, limit).filter((d) => !seen.has(d.label.toLowerCase()));
+        return {
+          data: [...items, ...local].slice(0, limit),
+          cached: false,
+          provider: `${live.provider}+dataset`,
+          notice: NOTICE,
+        };
       }
     } catch {
       // Upstream failure → dataset fallback below.
