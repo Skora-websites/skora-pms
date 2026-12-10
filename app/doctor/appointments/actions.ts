@@ -238,14 +238,19 @@ export async function createAppointment(
 ): Promise<AppointmentActionResult> {
   const scope = await requireWriteScope("appointments-create");
   if (!scope) return { error: "You don't have permission to book appointments." };
-  // Booking is a front-desk flow: doctors and the Business Owner never create
-  // appointments — receptionists, managers and other clinic-operations roles
-  // book on their behalf (roles/permissions audit §2). The permission grants
-  // are revoked for the Doctor role and the owner tier bypasses module
-  // permissions, so this re-check keeps the rule enforced for any account
-  // still holding the grant via direct grants or a custom role.
-  if (scope.callerRole === "doctor" || scope.callerRole === "admin") {
-    return { error: "Doctors and business owners cannot book appointments. Ask reception or a clinic manager to schedule it." };
+  // Booking is a front-desk flow: doctors, the Business Owner and clinic
+  // managers never create appointments — receptionists book on their behalf
+  // (roles/permissions audit §2; manager exclusion per the live-site nav
+  // report 2026-12). The permission grants are revoked for the Doctor role
+  // and the owner tier bypasses module permissions, so this re-check keeps
+  // the rule enforced for any account still holding the grant via direct
+  // grants or a custom role.
+  if (
+    scope.callerRole === "doctor" ||
+    scope.callerRole === "admin" ||
+    scope.callerRole === "manager"
+  ) {
+    return { error: "Appointments are booked by reception. Ask your front desk to schedule it." };
   }
   const now = new Date();
 

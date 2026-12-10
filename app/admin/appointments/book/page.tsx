@@ -19,10 +19,11 @@ export default async function AdminBookAppointmentPage({
   searchParams: Promise<{ patient?: string }>;
 }) {
   const { user } = await requireAdminTier("/admin/appointments");
-  // Booking is delegated to the front desk: the Business Owner never books
-  // (the owner tier's module-permission bypass does NOT extend to this flow)
-  // and a manager needs the "appointments-create" action grant (roles/
-  // permissions audit §2.3 — direct URL blocked, matching the hidden UI).
+  // Booking is a front-desk task: the Business Owner never books (the owner
+  // tier's module-permission bypass does NOT extend to this flow), managers
+  // don't either (live-site nav report 2026-12), and a receptionist trimmed
+  // below the booking action is bounced too (roles/permissions audit §2.3 —
+  // direct URL blocked, matching the hidden UI).
   if (!(await canBookAppointments(user))) {
     redirect("/admin/appointments");
   }

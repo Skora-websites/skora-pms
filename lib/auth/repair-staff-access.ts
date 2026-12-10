@@ -46,6 +46,7 @@ const DEFAULT_MANAGER_MODULES = [
   "consultations",
   "online-consultations",
   "shop",
+  "roles-permissions",
 ] as const;
 
 export type RepairResult =

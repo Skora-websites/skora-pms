@@ -96,6 +96,7 @@ export default async function DoctorLayout({
     { perm: "dashboard", label: "Online Consultations", href: "/doctor/online-consultations", icon: "video", section: "Clinical modules" },
     { perm: "dashboard", label: "Emergency", href: "/doctor/emergency", icon: "siren", section: "Clinical modules", doctorOnly: true },
     { perm: "support", label: "Support", href: "/doctor/support", icon: "headset", section: "General" },
+    { perm: "dashboard", label: "Help & FAQs", href: "/doctor/faq", icon: "help-circle", section: "General" },
     // doctorOnly mirrors the bounce above: these pages are the doctor's own
     // tools, never front-desk (all map to the "dashboard" module). The
     // consultation pages above were deliberately NOT marked doctorOnly — see

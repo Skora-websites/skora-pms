@@ -30,6 +30,29 @@ const nextConfig: NextConfig = {
       destination: `/api/mobile/${subtree}/:path*`,
     }));
   },
+  async redirects() {
+    // Legacy/guessed URLs: aliased paths land on the real page instead of
+    // 404ing — a hand-typed or bookmarked guess should never dead-end.
+    return [
+      { source: "/admin/clinic-staff", destination: "/admin/staff", permanent: false },
+      { source: "/admin/registrations", destination: "/admin/patients", permanent: false },
+      // The doctor nav labels the schedule page "Schedule Time" but the route
+      // is /doctor/schedule — alias the label-derived URL so a hand-typed or
+      // bookmarked /doctor/schedule-time lands on the real page.
+      { source: "/doctor/schedule-time", destination: "/doctor/schedule", permanent: false },
+      // Help & FAQs (PRD DASHBOARD_FEATURES §"FAQ"): the page is /doctor/faq;
+      // the plural and the "help" spelling are label-derived guesses.
+      { source: "/doctor/faqs", destination: "/doctor/faq", permanent: false },
+      { source: "/doctor/help", destination: "/doctor/faq", permanent: false },
+      // Admin-tier mirror: /admin/faq, with the same label-derived aliases.
+      { source: "/admin/faqs", destination: "/admin/faq", permanent: false },
+      { source: "/admin/help", destination: "/admin/faq", permanent: false },
+      // Public help intents: the marketing landing page carries the FAQ
+      // section (id="faq"), so send the singular/plural guesses there.
+      { source: "/help", destination: "/#faq", permanent: false },
+      { source: "/faqs", destination: "/#faq", permanent: false },
+    ];
+  },
 };
 
 export default nextConfig;

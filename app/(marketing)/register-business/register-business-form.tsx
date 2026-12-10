@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Building2, CheckCircle2 } from "lucide-react";
 import { submitBusinessRegistration } from "./actions";
 
@@ -20,6 +20,15 @@ export function RegisterBusinessForm() {
   // "Is also a Doctor" (owner audit §3.2) — reveals the specialization and
   // qualification fields so the approved owner becomes a bookable doctor.
   const [alsoDoctor, setAlsoDoctor] = useState(false);
+  // Server-side validation failures (rate limit, DB, schema rules the native
+  // attributes cannot express) render this box — announced via role="alert"
+  // and scrolled into view, because after React resets the uncontrolled form
+  // fields an error parked at the bottom read as "nothing happened" (live-site
+  // audit item 9: the tester's cleared form showed no clear result).
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (state.error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [state.error]);
 
   return (
     <div className="rounded-3xl border border-brand-900/10 bg-white p-8 shadow-soft">
@@ -40,12 +49,23 @@ export function RegisterBusinessForm() {
           <CheckCircle2 className="mx-auto h-12 w-12 text-accent-600" />
           <h3 className="mt-4 font-display text-lg font-bold text-ink">Registration received!</h3>
           <p className="mt-2 text-sm text-ink-muted">
-            Thank you — your business registration has been saved. A confirmation email is on its
-            way, and our team will contact you within one business day to activate your account.
+            Thank you — your business registration has been saved. Our team will contact you
+            within one business day to activate your account.
           </p>
         </div>
       ) : (
-        <form action={formAction} className="mt-8 space-y-5" noValidate={false}>
+        <>
+        {state.error && (
+        <p
+          ref={errorRef}
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+        >
+          <span className="font-semibold">Registration failed:</span> {state.error} — please review
+          the highlighted fields and submit again.
+        </p>
+      )}
+      <form action={formAction} className="mt-8 space-y-5" noValidate={false}>
           <fieldset className="space-y-4">
             <legend className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
               Owner
@@ -61,7 +81,7 @@ export function RegisterBusinessForm() {
               </div>
               <div>
                 <Required label="Phone number" htmlFor="owner_phone" />
-                <input id="owner_phone" name="owner_phone" type="tel" required placeholder="+91 98XXXXXXXX" className="input mt-1" />
+                <input id="owner_phone" name="owner_phone" type="tel" required pattern="[0-9+ ]{7,20}" title="Phone number: 7–20 digits, optionally starting with + (e.g. +91 98765 43210)" placeholder="+91 98XXXXXXXX" className="input mt-1" />
               </div>
               <div>
                 <label htmlFor="doctors_count" className="label">
@@ -121,7 +141,7 @@ export function RegisterBusinessForm() {
               </div>
               <div>
                 <Required label="Clinic phone" htmlFor="clinic_phone" />
-                <input id="clinic_phone" name="clinic_phone" type="tel" required placeholder="+91 11XXXXXXXX" className="input mt-1" />
+                <input id="clinic_phone" name="clinic_phone" type="tel" required pattern="[0-9+ ]{7,20}" title="Phone number: 7–20 digits, optionally starting with + (e.g. +91 11 1234 5678)" placeholder="+91 11XXXXXXXX" className="input mt-1" />
               </div>
             </div>
             <div>
@@ -143,11 +163,6 @@ export function RegisterBusinessForm() {
             </div>
           </fieldset>
 
-          {state.error && (
-            <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-              {state.error}
-            </p>
-          )}
           <button
             type="submit"
             disabled={pending}
@@ -156,6 +171,7 @@ export function RegisterBusinessForm() {
             {pending ? "Submitting…" : "Register My Business"}
           </button>
         </form>
+        </>
       )}
     </div>
   );

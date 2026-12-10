@@ -91,6 +91,7 @@ export default async function AdminLayout({
     // { perm: "shop", label: "Shop", href: "/admin/shop", icon: "shopping-cart", section: "Upcoming Appointments" },
     { perm: "chat", label: "Chat", href: "/admin/chat", icon: "messages-square", section: "General" },
     { perm: "support", label: "Support", href: "/admin/support", icon: "headset", section: "General" },
+    { perm: "dashboard", label: "Help & FAQs", href: "/admin/faq", icon: "help-circle", section: "General" },
   ];
 
   const navItems: NavItem[] = NAV_BY_PERM.filter((n) => {

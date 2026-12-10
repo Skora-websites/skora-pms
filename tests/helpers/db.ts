@@ -31,6 +31,7 @@ import {
   appointments,
   clinicDoctors,
   clinicManagers,
+  consultations,
   doctorClinics,
   modelHasPermissions,
   modelHasRoles,
@@ -68,6 +69,12 @@ export async function cleanFixtures(): Promise<void> {
   );
   await db.delete(appointmentConsultConsents).where(
     or(...ids.map((id) => eq(appointmentConsultConsents.doctorId, id)))
+  );
+  // Consultation rows are swept by doctorId for the same reason as
+  // appointments: suites insert them directly (owner-consultations-scope),
+  // and a killed run must not leave orphans behind.
+  await db.delete(consultations).where(
+    or(...ids.map((id) => eq(consultations.doctorId, id)))
   );
   await db.delete(receptionistClinics).where(
     or(...ids.map((id) => eq(receptionistClinics.receptionistId, id)))

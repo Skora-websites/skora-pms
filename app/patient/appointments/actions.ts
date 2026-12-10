@@ -107,8 +107,7 @@ export async function createPatientAppointment(
   const doctorId = Number(formData.get("doctor_id"));
   const date = String(formData.get("date") ?? "").trim();
   const timeRaw = String(formData.get("time") ?? "").trim();
-  let caseType = String(formData.get("case_type") ?? "clinical_visit").trim();
-  if (caseType === "online_consultation") caseType = "online_visit";
+  const caseType = "clinical_visit";
   const reason = String(formData.get("reason") ?? "").trim() || null;
   const intakeNotes = String(formData.get("intake_notes") ?? "").trim() || null;
 
@@ -122,8 +121,11 @@ export async function createPatientAppointment(
   if (!is12h && !is24h) {
     return { error: "Please pick a valid time (e.g. 10:00 AM or 14:30)." };
   }
-  if (!["clinical_visit", "home_visit", "online_visit", "on_call_visit"].includes(caseType)) {
-    return { error: "Invalid visit type." };
+  // Patients self-book clinic visits only (audit item 10 follow-up): the
+  // patient form's chip selector is gone and case_type is fixed server-side,
+  // so a crafted direct call cannot file a home/online/on-call booking.
+  if (caseType !== "clinical_visit") {
+    return { error: "Patients can book clinic visits only. For home or online visits, please contact the clinic." };
   }
 
   const now = new Date();

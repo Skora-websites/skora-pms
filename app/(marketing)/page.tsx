@@ -162,7 +162,7 @@ export default async function HomePage() {
 
       {/* ── FAQ ────────────────────────────────────────────────────────── */}
       {faq && (
-        <section className="bg-surface py-32 md:py-48">
+        <section id="faq" className="bg-surface py-32 md:py-48">
           <div className="mx-auto max-w-7xl px-5 lg:px-8">
             <Reveal className="mx-auto mb-14 max-w-3xl text-center">
               <h2 className="font-editorial text-balance text-4xl font-semibold tracking-[-0.02em] text-ink md:text-5xl">

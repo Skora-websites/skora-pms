@@ -48,7 +48,8 @@ const OWNER_ONLY: readonly string[] = ADMIN_ROUTE_PERMISSIONS.filter(
 
 /**
  * The documented default set a newly created manager starts with (US4 task 2):
- * the clinic-ops core plus finance. Everything else stays opt-in.
+ * the clinic-ops core plus finance, the Upcoming Appointments modules, and
+ * Clinic Staff. Chat stays opt-in.
  */
 const DEFAULT_MANAGER_MODULES: readonly string[] = [
   "dashboard",
@@ -59,6 +60,11 @@ const DEFAULT_MANAGER_MODULES: readonly string[] = [
   "income-expense",
   "test-booking",
   "billing",
+  "home-visit",
+  "consultations",
+  "online-consultations",
+  "shop",
+  "roles-permissions",
 ];
 
 /** Every module (parent row) name in the live catalog. */

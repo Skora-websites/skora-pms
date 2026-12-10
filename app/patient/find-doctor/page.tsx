@@ -4,7 +4,7 @@ import { Stethoscope, MapPin, IndianRupee, BadgeCheck, CalendarPlus } from "luci
 import { requireRole } from "@/lib/auth/guard";
 import { getAvailableDoctors } from "@/lib/queries/patient";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
-import { formatINR, initials } from "@/lib/utils";
+import { formatINR, initials, doctorDisplayName } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Find a Doctor · Patient" };
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default async function FindDoctorPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">
-                    {d.salutation ? `${d.salutation} ` : ""}{d.name}
+                    {doctorDisplayName(d.salutation, d.name)}
                   </h2>
                   {d.qualification && <p className="text-xs font-medium text-brand-800">{d.qualification}</p>}
                   <div className="mt-2 space-y-1 text-xs text-slate-500">

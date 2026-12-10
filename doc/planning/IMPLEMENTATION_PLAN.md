@@ -382,7 +382,7 @@ All fixes follow one pattern: **scope every query by the authenticated doctor/pa
 - [ ] Landing page section/item CRUD (update section metadata, store/update/delete items, image upload, reorder)
 - [ ] Email setup: save SMTP (encrypt password)
 - [ ] Company settings: save (not just read)
-- [ ] FAQs page
+- [x] FAQs page (built 2026-12 at `/doctor/faq`; `/doctor/faqs` and `/doctor/help` aliased)
 - [ ] Dashboard settings page
 
 **Files:** `app/super-admin/*`, `lib/queries/super-admin.ts`, `lib/queries/landing.ts`, `app/super-admin/actions.ts` (new)

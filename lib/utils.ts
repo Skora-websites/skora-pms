@@ -127,6 +127,19 @@ export function initials(name: string) {
 }
 
 /**
+ * Doctor name for patient-facing surfaces: salutation + name, without the
+ * doubled title doctors who typed "Dr …" as their own name would otherwise
+ * get ("Dr. Dr Amit"). If the name already opens with a Dr title, it is
+ * shown as typed and the salutation is dropped; the same rule the
+ * prescription PDF applies.
+ */
+export function doctorDisplayName(salutation: string | null | undefined, name: string | null | undefined): string {
+  const n = (name ?? "").trim();
+  if (!n) return "";
+  return /^dr\.?\s/i.test(n) || !salutation ? n : `${salutation} ${n}`.trim();
+}
+
+/**
  * Normalized wa.me link for a stored patient phone number, or null when the
  * number is unusable. Strips everything but digits, drops a leading "0"
  * trunk prefix, and defaults the country code to India (91) when the number

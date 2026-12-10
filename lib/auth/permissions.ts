@@ -46,6 +46,7 @@ export const DOCTOR_ROUTE_PERMISSIONS: { prefix: string; perm: DoctorNavPerm }[]
   { prefix: "/doctor/reference", perm: "dashboard" },
   { prefix: "/doctor/profile", perm: "dashboard" },
   { prefix: "/doctor/settings", perm: "dashboard" },
+  { prefix: "/doctor/faq", perm: "dashboard" },
   { prefix: "/doctor", perm: "dashboard" },
 ];
 
@@ -141,6 +142,9 @@ export const ADMIN_ROUTE_PERMISSIONS: { prefix: string; perm: AdminNavPerm; owne
   { prefix: "/admin/consultations", perm: "consultations" },
   { prefix: "/admin/online-consultations", perm: "online-consultations" },
   { prefix: "/admin/staff", perm: "roles-permissions" },
+  // /admin/faq deliberately has no entry: it maps to the "dashboard" module
+  // like every unlisted admin path via the /admin fallback below — a dedicated
+  // entry would duplicate "dashboard" in the delegable derivation.
   { prefix: "/admin", perm: "dashboard" },
 ];
 

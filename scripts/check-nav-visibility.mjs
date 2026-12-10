@@ -145,13 +145,15 @@ if (hidden.length) {
 }
 
 // ── 5. Booking UI follows canBookAppointments everywhere ────────────────
-// Owners and doctors must never see (nor reach) a Book Appointment control.
+// Owners, doctors and clinic managers must never see (nor reach) a Book
+// Appointment control (manager exclusion per the live-site nav report
+// 2026-12); receptionists book and must hold the action grant.
 const userTs = read("lib/auth/user.ts");
 assert.ok(
-  /role === "doctor" \|\| (user\.)?role === "admin"\) return false;\s*return hasPermission\((user\.id|userId), "appointments-create"\)/.test(
+  /role === "doctor" \|\|\s*(user\.)?role === "admin" \|\|\s*(user\.)?role === "manager"\s*\)\s*return false;\s*return hasPermission\((user\.id|userId), "appointments-create"\)/.test(
     userTs
   ),
-  'canBookAppointments must exclude doctor/admin and require "appointments-create"'
+  'canBookAppointments must exclude doctor/admin/manager and require "appointments-create"'
 );
 for (const page of [
   "app/admin/appointments/book/page.tsx",

@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState, useEffect } from "react";
+import { useActionState, useState, useEffect, useRef } from "react";
 import { CalendarPlus, Clock, Loader2, XCircle } from "lucide-react";
 import { createPatientAppointment } from "../actions";
-import { cn } from "@/lib/utils";
+import { cn, doctorDisplayName } from "@/lib/utils";
 import { HolidayBadge } from "@/components/integrations/holiday-badge";
 
 type Doctor = {
@@ -30,13 +30,26 @@ const QUICK_DAYS = [0, 1, 2, 3, 4, 5] as const;
 
 export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
   const [state, formAction, pending] = useActionState(createPatientAppointment, initialState);
-  const displayName = `${doctor.salutation ? `${doctor.salutation} ` : ""}${doctor.name}`;
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<SlotCell[]>([]);
   const [fetchedKey, setFetchedKey] = useState("");
   const [selectedSlot, setSelectedSlot] = useState("");
   const [slotMessage, setSlotMessage] = useState<string | null>(null);
-  const [visitType, setVisitType] = useState<"clinical_visit" | "home_visit" | "online_visit" | "on_call_visit">("clinical_visit");
+  const displayName = doctorDisplayName(doctor.salutation, doctor.name);
+  // Native <input type=date> calendar indicator (Chrome's "Show date picker")
+  // does nothing in some mobile webviews (patient booking audit §4), so an
+  // explicit button opens the same picker via showPicker(); unsupported
+  // browsers fall back to focusing the field (opens the keyboard entry).
+  const dateInputRef = useRef<HTMLInputElement>(null);
+  const openDatePicker = () => {
+    const el = dateInputRef.current;
+    if (!el) return;
+    try {
+      el.showPicker();
+    } catch {
+      el.focus();
+    }
+  };
   const today = new Date().toLocaleDateString("en-CA");
 
   const requestKey = date ? `${doctor.id}:${date}` : "";
@@ -81,41 +94,17 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
           Fields marked <span aria-hidden="true" className="font-semibold text-red-500">*</span> are required.
         </p>
 
-        {/* Visit type */}
+        {/* Visit type — patients self-book clinic visits only (audit item 10
+            follow-up): home, online and on-call visits are arranged by the
+            clinic, so the chip selector is gone and the type is fixed. */}
         <div>
           <label className="label">
-            Visit type <span aria-hidden="true" className="text-red-500">*</span>
+            Visit type
           </label>
-          <input type="hidden" name="case_type" value={visitType} />
-          <div className="grid grid-cols-2 gap-2">
-            {([
-              ["clinical_visit", "Clinic visit"],
-              ["home_visit", "Home visit"],
-              ["online_visit", "Online visit"],
-              ["on_call_visit", "On-call visit"],
-            ] as const).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                onClick={() => setVisitType(value)}
-                className={`flex items-center justify-center gap-2 rounded-xl border-2 py-2.5 text-sm font-semibold transition-colors ${
-                  visitType === value
-                    ? "border-brand-600 bg-brand-50 text-brand-700"
-                    : "border-slate-200 bg-white text-slate-500 hover:border-slate-300"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            {visitType === "home_visit"
-              ? "The doctor will visit you at your registered address."
-              : visitType === "online_visit"
-                ? "You'll receive a video consultation link after confirmation."
-                : visitType === "on_call_visit"
-                  ? "The doctor will call you at your registered number."
-                  : "You will visit the doctor's clinic."}
+          <input type="hidden" name="case_type" value="clinical_visit" />
+          <p className="rounded-xl border border-slate-200 bg-slate-50/60 px-4 py-3 text-sm text-slate-600">
+            You will visit the doctor&apos;s clinic. For home or online visits, please contact the
+            clinic directly.
           </p>
         </div>
 
@@ -150,16 +139,28 @@ export function BookAppointmentForm({ doctor }: { doctor: Doctor }) {
               );
             })}
           </div>
-          <input
-            id="date"
-            name="date"
-            type="date"
-            required
-            min={today}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="input"
-          />
+          <div className="flex items-center gap-2">
+            <input
+              id="date"
+              name="date"
+              type="date"
+              required
+              min={today}
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              ref={dateInputRef}
+              className="input"
+            />
+            <button
+              type="button"
+              onClick={openDatePicker}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-ink transition hover:border-brand-300"
+              aria-label="Open the calendar to pick a date"
+            >
+              <CalendarPlus className="h-3.5 w-3.5 text-slate-500" />
+              Open calendar
+            </button>
+          </div>
           <HolidayBadge date={date} />
         </div>
 

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/auth/guard";
 import { getAvailableDoctors } from "@/lib/queries/patient";
 import { PageHeader } from "@/components/ui/dashboard-ui";
+import { doctorDisplayName } from "@/lib/utils";
 import { BookAppointmentForm } from "./book-form";
 
 export const metadata: Metadata = { title: "Book Appointment · Patient" };
@@ -37,7 +38,7 @@ export default async function PatientBookAppointmentPage({
     <div className="mx-auto max-w-2xl">
       <PageHeader
         title="Book an appointment"
-        subtitle={`With ${doctor.salutation ? `${doctor.salutation} ` : ""}${doctor.name} — pick a date and an available time slot`}
+        subtitle={`With ${doctorDisplayName(doctor.salutation, doctor.name)} — pick a date and an available time slot`}
       />
       <BookAppointmentForm doctor={doctor} />
     </div>

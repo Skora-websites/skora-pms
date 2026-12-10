@@ -32,10 +32,10 @@ const DELEGABLE_MANAGER_MODULES: readonly AdminNavPerm[] = ADMIN_ROUTE_PERMISSIO
 
 /**
  * Modules a brand-new manager starts with (role model D2: the clinic-ops core
- * plus finance, plus the Upcoming Appointments modules per nav audit §1.3).
- * Chat and clinic staff stay opt-in through the permissions editor, so a new
- * manager is useful on day one without inheriting the modules they may not
- * be meant to open.
+ * plus finance, plus the Upcoming Appointments modules per nav audit §1.3, and
+ * Clinic Staff per the live-site nav report 2026-12). Chat stays opt-in
+ * through the permissions editor, so a new manager is useful on day one
+ * without inheriting the module they may not be meant to open.
  */
 const DEFAULT_MANAGER_MODULES: readonly AdminNavPerm[] = [
   "dashboard",
@@ -50,6 +50,7 @@ const DEFAULT_MANAGER_MODULES: readonly AdminNavPerm[] = [
   "consultations",
   "online-consultations",
   "shop",
+  "roles-permissions",
 ];
 
 /** `name -> true` membership index over DELEGABLE_MANAGER_MODULES. */
