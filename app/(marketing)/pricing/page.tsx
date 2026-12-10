@@ -2,15 +2,17 @@ import type { Metadata } from "next";
 import { Check } from "lucide-react";
 import { PageHeader } from "@/components/marketing/page-header";
 import { PricingWithCheckout } from "./checkout-resolver";
-import { getLandingData } from "@/lib/queries/landing";
+import { getPricingPageItems } from "@/lib/queries/packages";
 
 export const metadata: Metadata = { title: "Pricing" };
 
 export const dynamic = "force-dynamic";
 
 export default async function PricingPage() {
-  const data = await getLandingData();
-  const pricing = data.get("pricing");
+  // The DB catalog is the live source (what the super admin curates at
+  // /super-admin/packages); the helper itself falls back to the bootstrap
+  // plans, so the page never goes blank.
+  const items = await getPricingPageItems();
 
   return (
     <>
@@ -22,17 +24,7 @@ export default async function PricingPage() {
 
       <section className="py-20">
         <div className="mx-auto max-w-7xl px-5 lg:px-8">
-          {pricing ? (
-            <PricingWithCheckout items={pricing.items} />
-          ) : (
-            <p className="text-center text-ink-muted">
-              Plans are being updated — please check back shortly or{" "}
-              <a href="/contact" className="font-semibold text-brand-800 underline">
-                contact us
-              </a>
-              .
-            </p>
-          )}
+          <PricingWithCheckout items={items} />
         </div>
       </section>
 

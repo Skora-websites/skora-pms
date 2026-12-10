@@ -20,12 +20,12 @@ import { makeUser } from "../../../tests/helpers/fixtures";
 import { db, schema } from "@/lib/db";
 import { packagePayments, users } from "@/lib/db/schema";
 import { fulfillPackagePayment } from "../fulfillment";
-import { getPackagePricing } from "../config";
+import { getPackagePricing } from "../catalog";
 import { mayFulfillForUser } from "../buyers";
 
 /** Insert a `created` payment row for `userId` and return its order id. */
 async function seedPayment(userId: number, packageId: string, period: "monthly" | "yearly") {
-  const pricing = getPackagePricing(packageId, period);
+  const pricing = await getPackagePricing(packageId, period);
   if (!pricing) throw new Error(`no pricing for ${packageId}/${period}`);
   const orderId = `order_test_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
   await db.insert(packagePayments).values({
@@ -122,7 +122,7 @@ test("an overpaying/underpaying amount is refused rather than granting a plan", 
   await withCleanFixtures(async () => {
     const doctorId = await makeUser({ role: "doctor" });
     const { orderId } = await seedPayment(doctorId, "package-1", "monthly");
-    const pricing = getPackagePricing("package-1", "monthly")!;
+    const pricing = (await getPackagePricing("package-1", "monthly"))!;
 
     // Tamper the row's claimed amount so it no longer matches the catalog.
     await db

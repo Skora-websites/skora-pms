@@ -15,7 +15,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { packagePayments, users } from "@/lib/db/schema";
-import { getPackagePricing, type PackagePeriod } from "./config";
+import { getPackagePricing, type PackagePeriod } from "./catalog";
 import { mayFulfillForUser } from "./buyers";
 import { auditLog } from "@/lib/security/audit-log";
 
@@ -67,7 +67,7 @@ export async function fulfillPackagePayment(input: {
     return { ok: true, accessUntil: payment.accessUntil ?? new Date(), alreadyFulfilled: true };
   }
 
-  const pricing = getPackagePricing(payment.packageId, payment.period as PackagePeriod);
+  const pricing = await getPackagePricing(payment.packageId, payment.period as PackagePeriod);
   if (!pricing) return { ok: false, error: "Unknown package." };
 
   // Charged-amount verification: a valid HMAC proves Razorpay produced the

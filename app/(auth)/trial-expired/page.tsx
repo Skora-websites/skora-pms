@@ -6,7 +6,7 @@ import { isPracticeAccessExpired } from "@/lib/queries/packages";
 import { getCompanySettings } from "@/lib/queries/landing";
 import { logoutAction } from "@/lib/actions/auth";
 import { isRazorpayConfigured } from "@/lib/packages/razorpay";
-import { getPackagePricing } from "@/lib/packages/config";
+import { getPackagePricing } from "@/lib/packages/catalog";
 import { PackageCheckoutButton } from "@/components/packages/package-checkout-button";
 import { PhoneCall, Mail, MessageCircle, LogOut } from "lucide-react";
 
@@ -52,7 +52,7 @@ export default async function TrialExpiredPage() {
   // Self-serve renewal: pay for a package right here and access is restored
   // immediately after signature verification (no support round-trip).
   const renewPlanId = "package-2";
-  const renewPricing = isRazorpayConfigured() ? getPackagePricing(renewPlanId, "monthly") : null;
+  const renewPricing = isRazorpayConfigured() ? await getPackagePricing(renewPlanId, "monthly") : null;
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-navy-950 px-5 py-10">

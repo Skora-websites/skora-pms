@@ -274,6 +274,35 @@ export const packagePayments = mysqlTable(
   ]
 );
 
+/**
+ * The purchasable package catalog — edited by the super admin (create/
+ * edit/deactivate with per-feature selection); the checkout, pricing page
+ * and entitlements gates all read it. Migration 0050 seeds the three
+ * bootstrap plans so legacy `package_id` values keep resolving.
+ */
+export const packages = mysqlTable("packages", {
+  /** Stable slug used in checkout + package_payments (e.g. "package-1"). */
+  id: varchar("id", { length: 50 }).primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  description: text("description"),
+  /** Razorpay amounts in paise. */
+  monthlyAmount: int("monthly_amount").notNull(),
+  yearlyAmount: int("yearly_amount").notNull(),
+  /** Practice staff accounts the plan may create. */
+  staffSeats: int("staff_seats").notNull().default(1),
+  /** Custom roles + staff permission management. */
+  roleManagement: boolean("role_management").notNull().default(false),
+  /** Lab-vendor management (multi-vendor lab test bookings). */
+  multiVendorLabTests: boolean("multi_vendor_lab_tests").notNull().default(false),
+  /** Inactive packages vanish from the live pricing page; existing buyers keep their access. */
+  isActive: boolean("is_active").notNull().default(true),
+  /** Marketing badge ("✦ Most Popular"), rendered on the pricing card. */
+  badge: varchar("badge", { length: 100 }),
+  sortOrder: int("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at"),
+  updatedAt: timestamp("updated_at", { fsp: 3 }),
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // In-app notifications (P7.5)
 // ─────────────────────────────────────────────────────────────────────────────

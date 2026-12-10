@@ -4,12 +4,17 @@
  * resolve (no free plans, no display-name-as-id lookups) and every yearly
  * price beats twelve monthlies (the advertised "save 16.6%").
  *
+ * The catalog moved to the DB (migration 0050, packages audit) — the DB
+ * reads live in lib/packages/catalog.ts; this suite pins the PURE half:
+ * the bootstrap catalog that seeds the table and serves as the fail-open
+ * fallback, plus the row→plan mapper.
+ *
  * Run: npm run test
  */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { getPackagePlan, getPackagePricing, PACKAGE_PLANS } from "../config";
+import { fallbackPlanFor, planFromRow, pricingForPlan, PACKAGE_PLANS } from "../config";
 import { DAY_MS } from "../../auth/trial";
 
 const DAYS_PER_YEAR = 365 * DAY_MS;
@@ -21,8 +26,8 @@ test("the catalog exposes three distinct plans", () => {
 
 test("monthly grants 30 days and yearly grants a full year", () => {
   for (const plan of PACKAGE_PLANS) {
-    assert.equal(getPackagePricing(plan.id, "monthly")!.days, 30);
-    assert.equal(getPackagePricing(plan.id, "yearly")!.days, 365);
+    assert.equal(pricingForPlan(plan, "monthly").days, 30);
+    assert.equal(pricingForPlan(plan, "yearly").days, 365);
   }
 });
 
@@ -53,9 +58,34 @@ test("prices match the seeded marketing landing items (paise)", () => {
 });
 
 test("unknown package ids resolve to null — never a free or zero-priced plan", () => {
-  assert.equal(getPackagePricing("package-9", "monthly"), null);
-  assert.equal(getPackagePricing("", "monthly"), null);
-  assert.equal(getPackagePricing("Package 1", "monthly"), null); // display title, not an id
-  assert.equal(getPackagePlan("package-9"), null);
-  assert.equal(getPackagePlan(""), null);
+  assert.equal(fallbackPlanFor("package-9"), null);
+  assert.equal(fallbackPlanFor(""), null);
+  assert.equal(fallbackPlanFor("Package 1"), null); // display title, not an id
+});
+
+test("planFromRow maps a DB row with fixed billing-period lengths", () => {
+  const row = {
+    id: "growth-plan",
+    name: "Growth Plan",
+    description: "For growing clinics",
+    monthlyAmount: 99900,
+    yearlyAmount: 999000,
+    staffSeats: 4,
+    roleManagement: true,
+    multiVendorLabTests: false,
+    isActive: true,
+    badge: "✦ New",
+    sortOrder: 5,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  } as Parameters<typeof planFromRow>[0];
+  const plan = planFromRow(row);
+  assert.equal(plan.id, "growth-plan");
+  assert.equal(plan.monthlyAmount, 99900);
+  assert.equal(plan.staffSeats, 4);
+  assert.equal(plan.roleManagement, true);
+  assert.equal(plan.multiVendorLabTests, false);
+  assert.equal(plan.monthlyDays, 30, "billing periods stay fixed — only price/seats/features are editable");
+  assert.equal(plan.yearlyDays, 365);
+  assert.equal(plan.badge, "✦ New");
 });

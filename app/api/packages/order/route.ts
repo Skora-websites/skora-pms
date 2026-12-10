@@ -4,7 +4,7 @@ import { packagePayments } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { csrfGuard } from "@/app/api/mobile/_helpers";
 import { getBusinessScope } from "@/lib/auth/scope";
-import { getPackagePricing, type PackagePeriod } from "@/lib/packages/config";
+import { getPackagePricing, type PackagePeriod } from "@/lib/packages/catalog";
 import { resolvePlanPurchaseTarget } from "@/lib/packages/buyers";
 import { createRazorpayOrder, getRazorpayKeyId } from "@/lib/packages/razorpay";
 
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
 
   const packageId = typeof body.packageId === "string" ? body.packageId : "";
   const period: PackagePeriod = body.period === "yearly" ? "yearly" : "monthly";
-  const pricing = getPackagePricing(packageId, period);
+  const pricing = await getPackagePricing(packageId, period);
   if (!pricing) return NextResponse.json({ error: "Unknown package." }, { status: 400 });
 
   try {

@@ -20,7 +20,7 @@
  * to add more.
  */
 
-import { getPackagePlan } from "./config";
+import { fallbackPlanFor, type PackagePlan } from "./config";
 
 /** Gated features that exist as real modules in this app. */
 type PackageFeature = "roleManagement" | "multiVendorLabTests";
@@ -44,18 +44,20 @@ const UNRESTRICTED: Entitlements = {
 /** Structural minimum every caller can supply. */
 type EntitlementBearer = { role: string; packageId?: string | null };
 
-export function resolveEntitlements(user: EntitlementBearer): Entitlements {
+export function resolveEntitlements(user: EntitlementBearer, plan: PackagePlan | null): Entitlements {
   if (user.role !== "doctor") return UNRESTRICTED;
   if (!user.packageId) return UNRESTRICTED;
-  const plan = getPackagePlan(user.packageId);
-  if (!plan) return UNRESTRICTED;
+  // Fail-open parity with the pre-catalog behavior: an id with no plan row
+  // (catalog renamed/deleted) resolves unrestricted, never locks a payer out.
+  const resolved = plan ?? fallbackPlanFor(user.packageId);
+  if (!resolved) return UNRESTRICTED;
   return {
-    packageId: plan.id,
-    packageName: plan.name,
-    staffSeats: plan.staffSeats,
+    packageId: resolved.id,
+    packageName: resolved.name,
+    staffSeats: resolved.staffSeats,
     features: {
-      roleManagement: plan.roleManagement,
-      multiVendorLabTests: plan.multiVendorLabTests,
+      roleManagement: resolved.roleManagement,
+      multiVendorLabTests: resolved.multiVendorLabTests,
     },
   };
 }

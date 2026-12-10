@@ -2,7 +2,7 @@
 
 import { getCurrentUser } from "@/lib/auth/user";
 import { isRazorpayConfigured } from "@/lib/packages/razorpay";
-import { PACKAGE_PLANS } from "@/lib/packages/config";
+import { listActivePackages } from "@/lib/packages/catalog";
 import type { PricingCheckoutPlan } from "@/components/marketing/pricing";
 
 /**
@@ -18,7 +18,7 @@ export async function getCheckoutPlansForVisitor(): Promise<PricingCheckoutPlan[
   const user = await getCurrentUser();
   if (user?.role !== "doctor" || !isRazorpayConfigured()) return null;
 
-  return PACKAGE_PLANS.map((p) => ({
+  return (await listActivePackages()).map((p) => ({
     title: p.name,
     packageId: p.id,
     buyerName: user.name,

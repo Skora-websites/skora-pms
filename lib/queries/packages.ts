@@ -10,11 +10,13 @@
 
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { packagePayments, users } from "@/lib/db/schema";
+import { packagePayments, users, type LandingItem } from "@/lib/db/schema";
 import {
   resolveEntitlements,
   type Entitlements,
 } from "@/lib/packages/entitlements";
+import { getPackagePlan, listActivePackages } from "@/lib/packages/catalog";
+import type { PackagePlan } from "@/lib/packages/config";
 import { isTrialExpired } from "@/lib/auth/trial";
 
 /** Plan id of the practice owner (NULL while they are on trial). */async function getPracticePackageId(doctorId: number): Promise<string | null> {
@@ -55,7 +57,9 @@ export async function countPracticeStaff(doctorId: number | number[]): Promise<n
  * which is exactly whose plan limits what the practice may do.
  */
 export async function getPracticeEntitlements(doctorId: number): Promise<Entitlements> {
-  return resolveEntitlements({ role: "doctor", packageId: await getPracticePackageId(doctorId) });
+  const packageId = await getPracticePackageId(doctorId);
+  const plan = packageId ? await getPackagePlan(packageId) : null;
+  return resolveEntitlements({ role: "doctor", packageId }, plan);
 }
 
 type PracticePlanSummary = {
@@ -112,8 +116,9 @@ async function summarizePlan(input: {
 
   const owner = { role: "doctor", packageId: planRow?.packageId ?? null };
   const accessUntil = planRow?.trialEndsAt ?? null;
+  const plan = owner.packageId ? await getPackagePlan(owner.packageId) : null;
   return {
-    entitlements: resolveEntitlements(owner),
+    entitlements: resolveEntitlements(owner, plan),
     accessUntil,
     accessExpired: isTrialExpired({ role: "doctor", trialEndsAt: accessUntil }),
     staffSeatsUsed: staffCount,
@@ -172,4 +177,57 @@ export async function isPracticeAccessExpired(doctorIds: number[]): Promise<bool
     .where(and(eq(users.id, anchor), eq(users.role, "doctor")))
     .limit(1);
   return isTrialExpired({ role: "doctor", trialEndsAt: row?.trialEndsAt ?? null });
+}
+
+// ── Live pricing page (packages audit) ──────────────────────────────────────
+
+type PlanCardFeature = { name: string; included_monthly: boolean; included_yearly: boolean };
+
+/**
+ * Feature lines a pricing card renders: the module-backed gates reflect the
+ * plan's actual entitlements; the operational modules are common to every
+ * plan. Marketing-site deliverables (landing pages, GMB) are deliberately
+ * omitted — they are not app features and gate nothing.
+ */
+function planCardFeatures(p: PackagePlan): PlanCardFeature[] {
+  const yes = { included_monthly: true, included_yearly: true };
+  return [
+    { name: `${p.staffSeats} User${p.staffSeats === 1 ? "" : "s"}`, ...yes },
+    { name: "OPD Management", ...yes },
+    { name: "Staff Management", ...yes },
+    { name: "Appointment Management", ...yes },
+    { name: "Billing System Integrated", ...yes },
+    { name: "Comprehensive Patient Record", ...yes },
+    { name: "Digital Prescription", ...yes },
+    { name: "Ledger Management", ...yes },
+    { name: "Online/Offline Consultation", ...yes },
+    { name: "Multi Clinic Management", ...yes },
+    { name: "Multi Vendor for Lab Test", included_monthly: p.multiVendorLabTests, included_yearly: p.multiVendorLabTests },
+    { name: "Role Management", included_monthly: p.roleManagement, included_yearly: p.roleManagement },
+  ];
+}
+
+/**
+ * The pricing page renders the DB catalog FIRST (what the super admin
+ * curates at /super-admin/packages) and only falls back to the seeded
+ * bootstrap plans when the table is empty — the CMS "pricing" section is no
+ * longer the live source. Items are shaped for the shared Pricing card
+ * component (amounts in rupees as the CMS stores them).
+ */
+export async function getPricingPageItems(): Promise<LandingItem[]> {
+  const plans = await listActivePackages();
+  return plans.map((p, i) => ({
+    id: i + 1,
+    sectionKey: "pricing",
+    title: p.name,
+    priceMonthly: String(Math.round(p.monthlyAmount / 100)),
+    priceYearly: String(Math.round(p.yearlyAmount / 100)),
+    priceOriginalYearly: String(Math.round((p.monthlyAmount * 12) / 100)),
+    features: planCardFeatures(p),
+    badge: p.badge ?? null,
+    linkText: "Get Started",
+    link: "#",
+    order: i,
+    isActive: true,
+  })) as unknown as LandingItem[];
 }

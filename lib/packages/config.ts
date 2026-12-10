@@ -1,16 +1,20 @@
 /**
- * Package catalog — single source of truth for the pricing plans.
+ * Package catalog — PURE module (no DB import), shared by the guard call
+ * sites and the tests.
  *
- * Mirrors the seeded marketing pricing items (scripts/seed.ts "Package 1/2/3")
- * but keyed by stable ids used in the checkout flow and the package_payments
- * audit table. Prices are in paise (Razorpay's currency unit).
+ * The DB `packages` table (migration 0050) is the source of truth, read by
+ * `lib/packages/catalog.ts`; this file holds the shape, the BOOTSTRAP
+ * catalog that seeds the migration and serves as the fail-open fallback,
+ * and the row→plan mapper.
  *
  * `staffSeats` / `roleManagement` / `multiVendorLabTests` are the entitlements
- * the app actually enforces (see lib/packages/entitlements.ts) — the three
- * per-plan differentiators that map to real modules. "GMB Optimization" and
- * the landing/static/dynamic-page lines are marketing-site deliverables with
- * no module in this app, so they are advertised but deliberately NOT gated.
+ * the app actually enforces (see lib/packages/entitlements.ts) — the
+ * per-plan differentiators that map to real modules. Marketing-site
+ * deliverables ("GMB Optimization", landing pages) are advertised on the
+ * pricing page but deliberately NOT gated.
  */
+
+import type { packages } from "@/lib/db/schema";
 
 export type PackagePeriod = "monthly" | "yearly";
 
@@ -28,8 +32,11 @@ export type PackagePlan = {
   roleManagement: boolean;
   /** Lab-vendor management (multi-vendor lab test bookings). */
   multiVendorLabTests: boolean;
+  description?: string | null;
+  badge?: string | null;
 };
 
+/** The three plans migration 0050 seeds — also the fallback catalog. */
 export const PACKAGE_PLANS: PackagePlan[] = [
   {
     id: "package-1",
@@ -66,17 +73,39 @@ export const PACKAGE_PLANS: PackagePlan[] = [
   },
 ];
 
-export function getPackagePlan(packageId: string): PackagePlan | null {
+/** Plan lengths are fixed billing periods — only price/seats/features vary. */
+export const MONTHLY_DAYS = 30;
+export const YEARLY_DAYS = 365;
+
+type PackageRow = typeof packages.$inferSelect;
+
+/** Pure row→plan mapper shared by the catalog reader and its tests. */
+export function planFromRow(row: PackageRow): PackagePlan {
+  return {
+    id: row.id,
+    name: row.name,
+    monthlyDays: MONTHLY_DAYS,
+    yearlyDays: YEARLY_DAYS,
+    monthlyAmount: row.monthlyAmount,
+    yearlyAmount: row.yearlyAmount,
+    staffSeats: row.staffSeats,
+    roleManagement: row.roleManagement,
+    multiVendorLabTests: row.multiVendorLabTests,
+    description: row.description,
+    badge: row.badge,
+  };
+}
+
+/** Fail-open fallback: an unknown id resolves against the bootstrap list. */
+export function fallbackPlanFor(packageId: string): PackagePlan | null {
   return PACKAGE_PLANS.find((p) => p.id === packageId) ?? null;
 }
 
-/** Resolves amount + duration days for a plan/period pair. */
-export function getPackagePricing(
-  packageId: string,
+/** Pure pricing resolution for a plan/period pair. */
+export function pricingForPlan(
+  plan: PackagePlan,
   period: PackagePeriod
-): { plan: PackagePlan; amount: number; days: number } | null {
-  const plan = getPackagePlan(packageId);
-  if (!plan) return null;
+): { plan: PackagePlan; amount: number; days: number } {
   return period === "yearly"
     ? { plan, amount: plan.yearlyAmount, days: plan.yearlyDays }
     : { plan, amount: plan.monthlyAmount, days: plan.monthlyDays };
