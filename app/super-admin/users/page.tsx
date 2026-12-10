@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldAlert, Users } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
-import { getUsers, getUsersCount } from "@/lib/queries/super-admin";
+import { getClinics, getUsers, getUsersCount } from "@/lib/queries/super-admin";
 import { filterPermissionlessStaff } from "@/lib/queries/admin";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { UsersTable } from "./users-table";
@@ -21,9 +21,10 @@ export default async function UsersPage({
   const { role = "all", q, page } = await searchParams;
   const currentPage = Math.max(1, Number(page) || 1);
   const offset = (currentPage - 1) * PAGE_SIZE;
-  const [users, total] = await Promise.all([
+  const [users, total, clinics] = await Promise.all([
     getUsers(role, q, { limit: PAGE_SIZE, offset }),
     getUsersCount(role, q),
+    getClinics(),
   ]);
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -33,6 +34,7 @@ export default async function UsersPage({
     email: u.email,
     phone: u.phone,
     role: u.role,
+    doctorId: u.doctorId,
     status: u.status ?? "active",
     createdAt: u.createdAt ? u.createdAt.toISOString() : null,
     trialEndsAt: u.trialEndsAt ? u.trialEndsAt.toISOString() : null,
@@ -92,6 +94,7 @@ export default async function UsersPage({
         <UsersTable
           users={rows.map((u) => ({ ...u, noPerms: permlessIds.has(u.id) }))}
           currentUserId={me.id}
+          clinics={clinics.map((c) => ({ id: c.id, clinicName: c.clinicName, doctorName: c.doctorName }))}
         />
       )}
 

@@ -257,7 +257,7 @@ export function can(cfg: EntityConfig, op: CrudOp, role: string): boolean {
 
 /** Resolve the practice doctor-id scope for a staff caller (owners → []). */
 export async function resolveCrudScope(user: CurrentUser): Promise<CrudCtx> {
-  if (["admin", "super_admin", "super-admin"].includes(user.role)) {
+  if (["admin", "super_admin"].includes(user.role)) {
     return { user, doctorIds: [] };
   }
   const doctorId = resolvePracticeDoctorId(user);

@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useState } from "react";
 import { Pencil, Plus, ShieldCheck, UserCheck, UserX, Wrench, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { storeUser, toggleUserStatus, updateUser, repairStaffAccess } from "../users/actions";
+import { storeUser, toggleUserStatus, updateUser, repairStaffAccess, anchorStaffToClinic } from "../users/actions";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 import { UsersList } from "@/components/mobile-view/users-list";
 import { formatDate, initials } from "@/lib/utils";
@@ -23,16 +23,24 @@ type UserRow = {
   trialEndsAt?: string | null;
   /** Zero effective permissions — the account can open no dashboard panel. */
   noPerms?: boolean;
+  /** Clinic anchor (users.doctor_id) — null on a doctor/receptionist row means
+      a floating account that resolves as its own standalone practice. */
+  doctorId?: number | null;
 };
+
+type ClinicOption = { id: number; clinicName: string; doctorName: string };
 
 function UserForm({
   user,
+  clinics,
   onDone,
 }: {
   user?: UserRow | null;
+  clinics: ClinicOption[];
   onDone: () => void;
 }) {
   const [state, formAction, pending] = useActionState(user ? updateUser : storeUser, initialState);
+  const [role, setRole] = useState<string>(user?.role ?? "doctor");
   const router = useRouter();
 
   useEffect(() => {
@@ -91,7 +99,13 @@ function UserForm({
           </div>
           <div>
             <label htmlFor="user_role" className="label">Role</label>
-            <select id="user_role" name="role" defaultValue={user?.role ?? "doctor"} className="input capitalize">
+            <select
+              id="user_role"
+              name="role"
+              defaultValue={user?.role ?? "doctor"}
+              onChange={(e) => setRole(e.target.value)}
+              className="input capitalize"
+            >
               {ROLES.map((r) => (
                 <option key={r} value={r} className="capitalize">{r.replace(/_/g, " ")}</option>
               ))}
@@ -112,6 +126,21 @@ function UserForm({
             <label htmlFor="user_reg_number" className="label">Registration number</label>
             <input id="user_reg_number" name="registration_number" maxLength={255} className="input" />
           </div>
+          {!user && (role === "doctor" || role === "receptionist") && clinics.length > 0 && (
+            <div className="sm:col-span-2">
+              <label htmlFor="user_clinic" className="label">Clinic</label>
+              <select id="user_clinic" name="clinic_id" defaultValue="" className="input">
+                <option value="">No clinic — standalone account</option>
+                {clinics.map((c) => (
+                  <option key={c.id} value={c.id}>{c.clinicName} — {c.doctorName}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-xs text-slate-400">
+                Anchors the account to this clinic so it shows under the business that owns it.
+              </p>
+            </div>
+          )}
+
           {(user?.role === "doctor") && (
             <div className="sm:col-span-2">
               <label htmlFor="user_trial" className="label">Trial ends on (doctors)</label>
@@ -144,15 +173,93 @@ function UserForm({
   );
 }
 
+/**
+ * Re-anchor modal (super-admin audit F1 residual): lets the super admin attach
+ * a floating staff account ("No clinic" badge) to one of the platform's
+ * clinics, mirroring the anchor storeUser writes on creation.
+ */
+function AnchorForm({
+  staff,
+  clinics,
+  onDone,
+}: {
+  staff: UserRow;
+  clinics: ClinicOption[];
+  onDone: () => void;
+}) {
+  const router = useRouter();
+  const [clinicId, setClinicId] = useState("");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run() {
+    setPending(true);
+    setError(null);
+    const res = await anchorStaffToClinic(staff.id, Number(clinicId));
+    setPending(false);
+    if (res.error) setError(res.error);
+    else {
+      router.refresh();
+      onDone();
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={onDone}>
+      <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between">
+          <div>
+            <h2 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">Anchor {staff.name}</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Attach this account to a clinic so it resolves under the business that owns it.
+            </p>
+          </div>
+          <button type="button" onClick={onDone} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="mt-5">
+          <label htmlFor="anchor_clinic" className="label">Clinic</label>
+          <select
+            id="anchor_clinic"
+            value={clinicId}
+            onChange={(e) => setClinicId(e.target.value)}
+            className="input mt-1"
+          >
+            <option value="">Choose a clinic…</option>
+            {clinics.map((c) => (
+              <option key={c.id} value={c.id}>{c.clinicName} — {c.doctorName}</option>
+            ))}
+          </select>
+          {error && (
+            <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+          )}
+          <button
+            type="button"
+            onClick={run}
+            disabled={pending || !clinicId}
+            className="btn-primary mt-5 w-full disabled:opacity-50"
+          >
+            {pending ? "Anchoring…" : "Anchor to clinic"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function UsersTable({
   users,
   currentUserId,
+  clinics,
 }: {
   users: UserRow[];
   currentUserId: number;
+  clinics: ClinicOption[];
 }) {
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<UserRow | null>(null);
+  const [anchoring, setAnchoring] = useState<UserRow | null>(null);
   const [toggling, setToggling] = useState<number | null>(null);
   const [repairing, setRepairing] = useState<number | null>(null);
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -211,6 +318,7 @@ export function UsersTable({
         toggling={toggling}
         onRepair={handleRepair}
         repairing={repairing}
+        onAnchor={setAnchoring}
       />
 
       {/* Desktop: table */}
@@ -255,6 +363,14 @@ export function UsersTable({
                         No access
                       </span>
                     )}
+                    {(u.role === "doctor" || u.role === "receptionist") && !u.doctorId && (
+                      <span
+                        className="badge bg-amber-100 text-amber-800"
+                        title="No clinic anchor — this account resolves as its own standalone practice. Use Anchor to attach it to a business's clinic."
+                      >
+                        No clinic
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td>{u.phone ?? "—"}</td>
@@ -272,6 +388,16 @@ export function UsersTable({
                       >
                         <Wrench className="h-4 w-4" />
                         {repairing === u.id ? "Repairing…" : "Repair access"}
+                      </button>
+                    )}
+                    {(u.role === "doctor" || u.role === "receptionist") && !u.doctorId && (
+                      <button
+                        type="button"
+                        onClick={() => setAnchoring(u)}
+                        className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-2 text-xs font-semibold text-brand-800 transition-colors hover:bg-brand-100"
+                        aria-label={`Anchor ${u.name} to a clinic`}
+                      >
+                        Anchor
                       </button>
                     )}
                     <button
@@ -306,8 +432,9 @@ export function UsersTable({
       </div>
       </div>
 
-      {creating && <UserForm onDone={() => setCreating(false)} />}
-      {editing && <UserForm user={editing} onDone={() => setEditing(null)} />}
+      {creating && <UserForm clinics={clinics} onDone={() => setCreating(false)} />}
+      {editing && <UserForm user={editing} clinics={clinics} onDone={() => setEditing(null)} />}
+      {anchoring && <AnchorForm staff={anchoring} clinics={clinics} onDone={() => setAnchoring(null)} />}
     </div>
   );
 }

@@ -178,10 +178,10 @@ export async function requireAdminActor(
   adminPath: string
 ): Promise<AdminActor | Response> {
   const inner = async (): Promise<CurrentUser | Response> => {
-    const user = await requireApiRole(["admin", "manager", "super_admin", "super-admin"]);
+    const user = await requireApiRole(["admin", "manager", "super_admin"]);
     if (user instanceof Response) return user;
     const viewerRole =
-      user.role === "admin" || user.role === "super_admin" || user.role === "super-admin"
+      user.role === "admin" || user.role === "super_admin"
         ? ("owner" as const)
         : ("manager" as const);
     if (viewerRole === "manager") {
@@ -208,7 +208,7 @@ export async function requireAdminActor(
   return {
     user: throttled,
     viewerRole:
-      throttled.role === "admin" || throttled.role === "super_admin" || throttled.role === "super-admin"
+      throttled.role === "admin" || throttled.role === "super_admin"
         ? ("owner" as const)
         : ("manager" as const),
     scope,

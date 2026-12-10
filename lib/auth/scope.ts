@@ -53,16 +53,14 @@ export type BusinessScope = {
 export const getBusinessScope = cache(async (): Promise<BusinessScope> => {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (
-    user.role !== "admin" &&
-    user.role !== "manager" &&
-    user.role !== "super_admin" &&
-    user.role !== "super-admin"
-  ) {
+  if (user.role !== "admin" && user.role !== "manager" && user.role !== "super_admin") {
     redirect("/login");
   }
 
-  if (user.role === "super_admin" || user.role === "super-admin") {
+  // Dual hat (super-admin audit F4, documented): a platform super admin who
+  // also owns an active business gets OWNER scope inside the /admin tier —
+  // the /super-admin panel itself stays role-guarded and is unaffected.
+  if (user.role === "super_admin") {
     const ownedBusinesses = await db
       .select({ id: businesses.id })
       .from(businesses)
@@ -80,7 +78,7 @@ export const getBusinessScope = cache(async (): Promise<BusinessScope> => {
 });
 
 /** Super Admins see all active businesses, clinics, and doctors across the entire platform. */
-async function resolveSuperAdminScope(): Promise<BusinessScope> {
+export async function resolveSuperAdminScope(): Promise<BusinessScope> {
   const allBusinesses = await db
     .select({ id: businesses.id })
     .from(businesses)
@@ -98,7 +96,7 @@ async function resolveSuperAdminScope(): Promise<BusinessScope> {
 }
 
 /** Owners see every clinic of every business they own. */
-async function resolveOwnerScope(ownerId: number): Promise<BusinessScope> {
+export async function resolveOwnerScope(ownerId: number): Promise<BusinessScope> {
   const ownedBusinesses = await db
     .select({ id: businesses.id })
     .from(businesses)
@@ -119,7 +117,7 @@ async function resolveOwnerScope(ownerId: number): Promise<BusinessScope> {
 }
 
 /** Managers see only the (active) clinics they're assigned to. */
-async function resolveManagerScope(managerId: number): Promise<BusinessScope> {
+export async function resolveManagerScope(managerId: number): Promise<BusinessScope> {
   const assignmentRows = await db
     .select({ businessId: clinicManagers.businessId, clinicId: clinicManagers.clinicId })
     .from(clinicManagers)
@@ -129,12 +127,22 @@ async function resolveManagerScope(managerId: number): Promise<BusinessScope> {
   }
 
   // A deactivated clinic must not keep feeding its doctors into the manager's
-  // scope: only clinics that are still active count (audit M4).
+  // scope: only clinics that are still active count (audit M4). The same rule
+  // one level up: a deactivated business must not stay in a manager's scope
+  // through its still-active clinics (super-admin audit F2) — owners already
+  // lose inactive businesses, so all three resolvers now agree.
   const activeClinicRows = await db
     .select({ id: doctorClinics.id, businessId: businessClinics.businessId })
     .from(doctorClinics)
     .innerJoin(businessClinics, eq(businessClinics.clinicId, doctorClinics.id))
-    .where(and(inArray(doctorClinics.id, assignmentRows.map((r) => r.clinicId)), eq(doctorClinics.isActive, true)));
+    .innerJoin(businesses, eq(businesses.id, businessClinics.businessId))
+    .where(
+      and(
+        inArray(doctorClinics.id, assignmentRows.map((r) => r.clinicId)),
+        eq(doctorClinics.isActive, true),
+        eq(businesses.isActive, true),
+      ),
+    );
   if (activeClinicRows.length === 0) {
     return { viewerRole: "manager", businessIds: [], clinicIds: [], doctorIds: [] };
   }

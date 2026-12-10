@@ -1,5 +1,12 @@
 # Skoracare PMS — Complete Project Reevaluation
 
+> **Update 2026-12-09:** the two architecture findings below are resolved — the test
+> suite is restored (`npm test`, 199/199 passing) and the clinic-entity ambiguity was
+> closed by design decision D2 (`doctor_clinics` IS the clinic; membership lives in
+> `clinic_doctors`; scope = members ∪ owners). The current super-admin slice, including
+> the staff-anchoring fix and the remaining scope inconsistency, lives in
+> [`super-admin-audit-2026-12-09.md`](./super-admin-audit-2026-12-09.md).
+
 **Date:** 2026-12-07 · **Method:** full-tree inspection (722 tracked files, ~82k LOC, 84 tables, 43 migrations, 45 server-action modules, ~140 API routes) cross-checked against `doc/planning/*`, the three prior audits (`AUDIT_REPORT.md`, `SECURITY_AUDIT_2026-11-05.md`, `AUDIT_2026-11-09.md`) and four completed fix sessions (findings 1–8 + three dashboard audits). No source code was modified. Every finding below is marked **Confirmed** (verified against source or live dev DB) or **Risk** (reasoned, not yet proven).
 
 ---

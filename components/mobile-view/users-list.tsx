@@ -14,6 +14,9 @@ type UserRow = {
   createdAt: string | null;
   /** Zero effective permissions — shown as a red "No access" badge. */
   noPerms?: boolean;
+  /** Clinic anchor (users.doctor_id) — null on a doctor/receptionist row means
+      a floating account that resolves as its own standalone practice. */
+  doctorId?: number | null;
 };
 
 /**
@@ -26,6 +29,7 @@ export function UsersList({
   onEdit,
   onToggle,
   onRepair,
+  onAnchor,
   repairing,
   toggling,
 }: {
@@ -35,6 +39,8 @@ export function UsersList({
   onToggle: (u: UserRow) => void;
   /** One-click restore of the default grant set ("No access" rows). */
   onRepair?: (u: UserRow) => void;
+  /** Open the re-anchor modal for a floating ("No clinic") staff row. */
+  onAnchor?: (u: UserRow) => void;
   repairing?: number | null;
   toggling: number | null;
 }) {
@@ -66,6 +72,14 @@ export function UsersList({
                   No access
                 </p>
               )}
+              {(u.role === "doctor" || u.role === "receptionist") && !u.doctorId && (
+                <p
+                  className="badge mt-1 bg-amber-100 text-amber-800"
+                  title="No clinic anchor — this account resolves as its own standalone practice."
+                >
+                  No clinic
+                </p>
+              )}
             </div>
             <div>
               <p className="text-slate-400">Phone</p>
@@ -87,6 +101,16 @@ export function UsersList({
               >
                 <Wrench className="h-4 w-4" />
                 {repairing === u.id ? "Repairing…" : "Repair access"}
+              </button>
+            )}
+            {onAnchor && (u.role === "doctor" || u.role === "receptionist") && !u.doctorId && (
+              <button
+                type="button"
+                onClick={() => onAnchor(u)}
+                className="rounded-lg border border-brand-200 bg-brand-50 px-2.5 py-2 text-xs font-semibold text-brand-800 transition-colors hover:bg-brand-100"
+                aria-label={`Anchor ${u.name} to a clinic`}
+              >
+                Anchor
               </button>
             )}
             <button

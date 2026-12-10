@@ -18,7 +18,7 @@ export type AdminNotifRow = {
 };
 
 function isAdminTier(role: string): boolean {
-  return role === "admin" || role === "manager" || role === "super_admin" || role === "super-admin";
+  return role === "admin" || role === "manager" || role === "super_admin";
 }
 
 /**

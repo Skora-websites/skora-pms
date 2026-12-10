@@ -6,6 +6,7 @@ import { and, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   users,
+  clinicDoctors,
   doctorClinics,
   permissions,
   modelHasPermissions,
@@ -42,6 +43,75 @@ export async function repairStaffAccess(userId: number): Promise<AdminActionResu
   });
 
   revalidatePath("/super-admin/users");
+  return { error: null };
+}
+
+/**
+ * Re-anchor a floating staff account (super-admin audit F1 residual): staff
+ * created before the clinic-anchoring fix carry no reference_role_id/doctor_id
+ * and no clinic membership, so they resolve as a standalone practice instead
+ * of sitting under the business they were created for. Anchors the account to
+ * the chosen clinic with the same semantics storeUser now uses on create.
+ */
+export async function anchorStaffToClinic(
+  userId: number,
+  clinicId: number
+): Promise<AdminActionResult> {
+  const admin = await requireAdmin();
+  if (!Number.isInteger(userId) || !Number.isInteger(clinicId)) {
+    return { error: "Invalid staff or clinic." };
+  }
+
+  const [staff] = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  if (!staff) return { error: "Staff account not found." };
+  if (staff.role !== "doctor" && staff.role !== "receptionist") {
+    return { error: "Only doctor and receptionist accounts can be anchored to a clinic." };
+  }
+
+  const [clinic] = await db
+    .select({ id: doctorClinics.id, doctorId: doctorClinics.doctorId })
+    .from(doctorClinics)
+    .where(eq(doctorClinics.id, clinicId))
+    .limit(1);
+  if (!clinic) return { error: "Clinic not found." };
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ referenceRoleId: clinic.doctorId, doctorId: clinic.doctorId, updatedAt: new Date() })
+      .where(eq(users.id, userId));
+    if (staff.role === "doctor") {
+      // Doctor members also join the clinic roster (owner-side parity).
+      const [membership] = await tx
+        .select({ id: clinicDoctors.id })
+        .from(clinicDoctors)
+        .where(and(eq(clinicDoctors.clinicId, clinicId), eq(clinicDoctors.doctorId, userId)))
+        .limit(1);
+      if (!membership) {
+        await tx.insert(clinicDoctors).values({
+          clinicId,
+          doctorId: userId,
+          isActive: true,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+      }
+    }
+  });
+
+  audit.roleChanged(admin.id, {
+    action: "staff_anchor_repaired",
+    userId,
+    clinicId,
+    anchorDoctorId: clinic.doctorId,
+  });
+
+  revalidatePath("/super-admin/users");
+  revalidatePath("/admin/staff");
   return { error: null };
 }
 
@@ -149,6 +219,9 @@ async function insertAdminUser(input: {
   qualification: string | null;
   registrationNumber: string | null;
   trialEndsAt?: Date;
+  /** Clinic owner to anchor the account to (staff-under-business fix) —
+      null keeps the account standalone. */
+  anchorDoctorId: number | null;
   retries: number;
 }): Promise<{ userId: number; registrationId: string }> {
   let attempt = 0;
@@ -169,6 +242,8 @@ async function insertAdminUser(input: {
             registrationNumber: input.registrationNumber,
             registrationId: registrationId || null,
             trialEndsAt: input.trialEndsAt,
+            referenceRoleId: input.anchorDoctorId,
+            doctorId: input.anchorDoctorId,
             emailVerifiedAt: new Date(),
             createdAt: new Date(),
             updatedAt: new Date(),
@@ -215,6 +290,29 @@ export async function storeUser(
   if (!VALID_STATUSES.includes(status)) return { error: "Invalid status." };
   if (password.length < 8) return { error: "Password must be at least 8 characters." };
 
+  // Clinic anchoring (staff-under-business fix): accounts created from this
+  // panel used to carry no reference_role_id/doctor_id anchor and no clinic
+  // membership, so staff resolved their own scope and surfaced as a
+  // standalone practice instead of sitting under the business they were
+  // created for. Mirror the owner-side flows: anchor to the chosen clinic's
+  // owning doctor (addDoctorMembership / createStaffMember semantics).
+  const rawClinicId = String(formData.get("clinic_id") ?? "").trim();
+  const clinicId = rawClinicId ? Number(rawClinicId) : null;
+  let anchorDoctorId: number | null = null;
+  if (clinicId !== null) {
+    if (!Number.isInteger(clinicId)) return { error: "Invalid clinic." };
+    if (role !== "doctor" && role !== "receptionist") {
+      return { error: "Clinic anchoring applies to doctor and receptionist accounts." };
+    }
+    const [clinic] = await db
+      .select({ id: doctorClinics.id, doctorId: doctorClinics.doctorId })
+      .from(doctorClinics)
+      .where(eq(doctorClinics.id, clinicId))
+      .limit(1);
+    if (!clinic) return { error: "Clinic not found." };
+    anchorDoctorId = clinic.doctorId;
+  }
+
   const [emailTaken] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   if (emailTaken) return { error: "A user with this email already exists." };
 
@@ -235,12 +333,26 @@ export async function storeUser(
     qualification: qualification || null,
     registrationNumber: registrationNumber || null,
     trialEndsAt,
+    anchorDoctorId,
     retries: 3,
   });
+
+  // Doctors also join the clinic roster (owner-side parity); receptionists
+  // resolve their scope through the anchor alone, like createStaffMember.
+  if (role === "doctor" && clinicId !== null) {
+    await db.insert(clinicDoctors).values({
+      clinicId,
+      doctorId: userId,
+      isActive: true,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+  }
 
   void audit.roleChanged(admin.id, { action: "user_created", userId, role, registrationId });
 
   revalidatePath("/super-admin/users");
+  revalidatePath("/admin/staff");
   return { error: null };
 }
 export async function updateUser(

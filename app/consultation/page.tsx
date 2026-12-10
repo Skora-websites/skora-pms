@@ -20,8 +20,12 @@ export default async function LegacyConsultationRedirect() {
     case "doctor":
       redirect("/doctor/consultations");
       break;
+    // Receptionists have no panel of their own — they work inside the
+    // /doctor space (homePathForRole maps receptionist → "/doctor"), so
+    // send them to the doctor consultations list. /receptionist/* does
+    // not exist and would 404.
     case "receptionist":
-      redirect("/receptionist/consultations");
+      redirect("/doctor/consultations");
       break;
     default:
       redirect(homePathForRole(user.role));
