@@ -113,6 +113,9 @@ export function CheckoutClient({
       }
     }, 800);
     return () => clearTimeout(timer);
+    // Mount-only auto-trigger is intentional: the payment sheet rebinds on
+    // script-ready polling, not on every callback identity change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

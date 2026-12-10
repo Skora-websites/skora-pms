@@ -6,7 +6,7 @@ import { requireApiPermission } from "@/lib/auth/guard";
 import { isDupKey } from "@/lib/db/dup";
 import { resolvePracticeDoctorId } from "@/lib/queries/doctor";
 import { getChatData } from "@/lib/queries/doctor";
-import { apiError, apiOk, redirectError, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireDoctorModule } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 

@@ -52,6 +52,7 @@ export default async function BlogDetailPage({
 
       <article className="py-14">
         {publicUploadUrl(post.image) && (
+          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={publicUploadUrl(post.image) ?? ""}
             alt={post.title}

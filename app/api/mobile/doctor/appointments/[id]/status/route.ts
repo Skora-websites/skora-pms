@@ -1,8 +1,7 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments, users } from "@/lib/db/schema";
+import { appointments } from "@/lib/db/schema";
 import {
-  anchorDoctorId,
   apiError,
   apiOk,
   csrfGuard,

@@ -121,6 +121,7 @@ export function ProductsStack({
                   </div>
 
                   <div className="group relative overflow-hidden rounded-3xl ring-1 ring-white/15">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img}
                       alt={p.title ?? "Product"}

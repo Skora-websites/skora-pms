@@ -67,7 +67,7 @@ async function run() {
   const doctorSession = await createTestSession(pool, 3); // Dr. Meera Sharma
   const patientSession = await createTestSession(pool, 2); // Ravi Kumar
   const adminSession = await createTestSession(pool, 4744); // Clinic Owner
-  const superAdminSession = await createTestSession(pool, 1); // Super Admin
+  const _superAdminSession = await createTestSession(pool, 1); // Super Admin
   console.log('✓ Successfully created valid sessions for Doctor, Patient, Admin, Super Admin.\n');
 
   // =========================================================================
@@ -136,7 +136,7 @@ async function run() {
       headers: { Cookie: doctorSession.cookie },
       redirect: 'manual',
     });
-    const html = await res.text();
+    await res.text();
     const ok = res.status === 200;
     record('webPortal', 'Doctor Patients List View (/doctor/patients)', ok, {
       status: res.status,

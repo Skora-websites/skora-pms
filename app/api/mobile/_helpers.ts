@@ -12,7 +12,7 @@ import type { BusinessScope } from "@/lib/auth/scope";
 import { getUserPermissions, resolvePracticeDoctorId } from "@/lib/auth/user";
 import type { CurrentUser } from "@/lib/auth/user";
 import { rejectForeignOrigin } from "@/lib/security/csrf";
-import { MOBILE_API_LIMIT, authRateLimit } from "@/lib/security/rate-limit";
+import { authRateLimit } from "@/lib/security/rate-limit";
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { isPracticeAccessExpired } from "@/lib/queries/packages";
 import { isTrialExpired } from "@/lib/auth/trial";

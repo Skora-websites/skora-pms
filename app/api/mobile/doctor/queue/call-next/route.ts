@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appointments, users, doctorClinics } from "@/lib/db/schema";
+import { appointments, users } from "@/lib/db/schema";
 import {
   apiError,
   apiOk,

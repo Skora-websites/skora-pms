@@ -118,7 +118,7 @@ function getInitialClaims(): InsuranceClaim[] {
   ];
 }
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const user = await requireApiRole(["patient"]);
   if (user instanceof Response) return user;
 
@@ -172,7 +172,7 @@ export async function GET(req: NextRequest) {
         remarks: c.remarks,
       }));
     }
-  } catch (err) {
+  } catch {
     // Database query error or unmigrated table - fallback to memory cache
   }
 

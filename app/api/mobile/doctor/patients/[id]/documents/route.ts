@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultationPrescriptionUploads, users } from "@/lib/db/schema";
@@ -6,15 +5,6 @@ import { apiError, apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
-const ALLOWED_CATEGORIES = [
-  "prescription",
-  "lab_report",
-  "discharge_summary",
-  "vaccine",
-  "scan",
-  "insurance",
-  "other",
-] as const;
 
 type DocumentMeta = {
   title: string;

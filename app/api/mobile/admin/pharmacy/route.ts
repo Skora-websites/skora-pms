@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { and, eq, like, sql } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicines } from "@/lib/db/schema";
 import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";

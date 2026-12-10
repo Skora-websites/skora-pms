@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { and, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
+import { and, desc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { transactions, expenseTypes } from "@/lib/db/schema";
 import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
@@ -51,7 +51,7 @@ const DEFAULT_CATEGORIES = [
  * GET /api/mobile/admin/expenses
  * Lists clinic expenses (transactions type = 2) with summary metrics and categories.
  */
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const actor = await requireAdminActor("/admin");
   if (actor instanceof Response) return actor;
 

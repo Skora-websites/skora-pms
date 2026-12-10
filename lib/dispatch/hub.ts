@@ -94,8 +94,6 @@ type BridgeMessage = {
 
 let bridgeCommitted = false;
 
-let bridgeSubscribed = false;
-
 function ensureBridge(): void {
   if (bridgeCommitted) return;
   bridgeCommitted = true;
@@ -116,7 +114,6 @@ function ensureBridge(): void {
     }
   });
   subscriber.subscribe(CHANNEL, (err) => {
-    bridgeSubscribed = !err;
     if (err) console.error("[sos-hub] Redis bridge subscribe failed; local-only delivery.");
   });
 }

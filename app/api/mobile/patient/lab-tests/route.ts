@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tests, users } from "@/lib/db/schema";
 import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";

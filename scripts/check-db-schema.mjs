@@ -9,9 +9,6 @@ import "dotenv/config";
 import mysql from "mysql2/promise";
 
 const MIGRATIONS_DIR = path.resolve(process.cwd(), "drizzle");
-// Deliberate binary-collation columns (JSON blobs compared byte-wise) — the
-// only allowed divergence from the schema default.
-const ALLOWED_COLUMN_COLLATIONS = new Set(["utf8mb4_uca1400_ai_ci", "utf8mb4_bin"]);
 
 let failures = 0;
 const fail = (msg) => {

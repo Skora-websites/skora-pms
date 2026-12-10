@@ -26,7 +26,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { withCleanFixtures } from "../../../tests/helpers/db";
 import { db } from "@/lib/db";
 import { permissions } from "@/lib/db/schema";

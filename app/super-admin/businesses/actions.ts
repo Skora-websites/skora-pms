@@ -1,6 +1,5 @@
 "use server";
 
-import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull } from "drizzle-orm";
@@ -17,7 +16,6 @@ import {
   roles,
   users,
 } from "@/lib/db/schema";
-import { getCurrentUser } from "@/lib/auth/user";
 import { DEFAULT_DOCTOR_MODULE_PERMS } from "@/lib/auth/server-permissions";
 import { hashPassword } from "@/lib/auth/password";
 import { requireRole } from "@/lib/auth/guard";

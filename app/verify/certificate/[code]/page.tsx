@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import Link from "next/link";
-import { CheckCircle2, ShieldCheck, AlertTriangle, ArrowLeft, Printer, Calendar, User, FileText, Building2 } from "lucide-react";
+import { CheckCircle2, ShieldCheck, AlertTriangle, ArrowLeft, User, FileText, Building2 } from "lucide-react";
 import { eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicalCertificates } from "@/lib/db/schema";

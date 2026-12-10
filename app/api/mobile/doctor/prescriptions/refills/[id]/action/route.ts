@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { prescriptionRefillRequests, users } from "@/lib/db/schema";
+import { prescriptionRefillRequests } from "@/lib/db/schema";
 import { apiError, apiOk, csrfGuard, requireDoctorActor } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
 

@@ -18,7 +18,7 @@ import "dotenv/config";
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { withCleanFixtures } from "../../../tests/helpers/db";
 import { makeClinic, makeUser } from "../../../tests/helpers/fixtures";
 import { db } from "@/lib/db";
@@ -183,7 +183,7 @@ test("escalation: a concurrent-sweep double escalation is refused", async () => 
     // lets exactly ONE of them past the claim; the loser must not escalate
     // again. This is the same affectedRows contract `acceptSos` uses to
     // decide who takes a case, so the same test shape applies.
-    const results = await Promise.all([
+    await Promise.all([
       escalateStaleRequest(requestId),
       escalateStaleRequest(requestId),
     ]);

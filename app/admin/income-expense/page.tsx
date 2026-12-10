@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ReceiptText, TrendingDown } from "lucide-react";
+import { TrendingDown } from "lucide-react";
 import { requireAdminTier } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getTransactions } from "@/lib/queries/doctor";

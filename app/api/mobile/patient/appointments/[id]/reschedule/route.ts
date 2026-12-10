@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { reschedulePatientAppointment } from "@/app/patient/appointments/actions";
 import { requireApiRole } from "@/lib/auth/guard";
 import { apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";

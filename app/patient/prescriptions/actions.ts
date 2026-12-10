@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { consultations, prescriptionRefillRequests, users } from "@/lib/db/schema";
+import { consultations, prescriptionRefillRequests } from "@/lib/db/schema";
 import { getCurrentUser } from "@/lib/auth/user";
 import { notifyUser } from "@/lib/notifications";
 

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { testBookings, users, vendors } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";

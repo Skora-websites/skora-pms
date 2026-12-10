@@ -137,6 +137,7 @@ export function LandingHero({ items }: { items: HeroSlide[] }) {
     >
       {/* Full-bleed backdrop: photo, luminosity-blended under a forest wash */}
       <div ref={bgRef} className="absolute inset-0 will-change-transform">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="https://picsum.photos/seed/skora-clinic/1920/1080"
           alt=""
@@ -155,6 +156,7 @@ export function LandingHero({ items }: { items: HeroSlide[] }) {
           <h1 className="font-editorial text-balance text-[clamp(2.5rem,5.5vw,5rem)] font-semibold leading-[1.04] tracking-[-0.02em] text-white">
             {current.title}
             <span className="mx-3 inline-block h-[0.62em] w-[1.7em] -translate-y-[0.06em] overflow-hidden rounded-full align-middle shadow-float ring-1 ring-white/25">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={imageFor(current)}
                 alt=""

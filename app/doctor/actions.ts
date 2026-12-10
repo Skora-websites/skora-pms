@@ -30,7 +30,6 @@ import {
 } from "@/lib/auth/ownership";
 import { audit } from "@/lib/security/audit-log";
 import { todayStr } from "@/lib/utils";
-import { sniffDocument } from "@/lib/utils/uploads";
 import { supportTicketReplySchema } from "@/lib/validation";
 import { isAppointmentStatus, isBloodGroup, isPaymentMethod } from "@/lib/constants";
 

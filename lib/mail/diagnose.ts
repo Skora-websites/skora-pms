@@ -83,7 +83,7 @@ export async function diagnoseSmtp(): Promise<SmtpDiagnosis> {
       const ehlo = await reply(active, `EHLO ${host}`, "250");
       if (!push("ehlo", true, ehlo)) return finish();
 
-      const starttls = await reply(active, "STARTTLS", "220");
+      await reply(active, "STARTTLS", "220");
       if (!push("starttls", true, "STARTTLS accepted — upgrading to TLS")) return finish();
       active = await upgrade(active, host);
       push("starttls", true, "TLS session established");
@@ -92,17 +92,17 @@ export async function diagnoseSmtp(): Promise<SmtpDiagnosis> {
     }
 
     if (user) {
-      const r1 = await reply(active, "AUTH LOGIN", "334");
+      await reply(active, "AUTH LOGIN", "334");
       if (!push("auth", true, "server accepted AUTH LOGIN prompt")) return finish();
       await reply(active, Buffer.from(user, "utf8").toString("base64"), "334");
       if (!push("auth", true, "username accepted")) return finish();
-      const r3 = await reply(active, Buffer.from(pass, "utf8").toString("base64"), "235");
+      await reply(active, Buffer.from(pass, "utf8").toString("base64"), "235");
       if (!push("auth", true, "password accepted — authentication OK")) return finish();
     } else {
       push("auth", true, "skipped (no username configured)");
     }
 
-    const mailFrom = await reply(active, `MAIL FROM:<${from}>`, "250");
+    await reply(active, `MAIL FROM:<${from}>`, "250");
     if (!push("sender", true, `MAIL FROM accepted (${from})`)) return finish();
     push("done", true, "Handshake OK — the SMTP server accepts this config. If real sends still fail, the issue is the recipient or content filtering.");
     return finish();

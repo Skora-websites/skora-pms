@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { chatRooms, messages, users } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";

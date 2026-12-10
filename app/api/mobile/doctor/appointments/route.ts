@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getPracticeAppointments } from "@/lib/queries/doctor";
-import { apiOk, anchorDoctorId, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 

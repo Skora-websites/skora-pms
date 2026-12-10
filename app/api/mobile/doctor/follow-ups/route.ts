@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, followUpReminders, users } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";

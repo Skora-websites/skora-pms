@@ -1,4 +1,3 @@
-import { NextResponse } from "next/server";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, prescriptionRefillRequests, users } from "@/lib/db/schema";

@@ -1,8 +1,7 @@
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, users, doctorClinics } from "@/lib/db/schema";
 import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
-import { todayStr } from "@/lib/utils";
 
 export const runtime = "nodejs";
 

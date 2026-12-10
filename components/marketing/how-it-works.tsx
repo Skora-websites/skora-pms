@@ -103,6 +103,7 @@ export function HowItWorks({
             {items.map((step, i) => (
               <div key={step.id} className="step-card">
                 <div className="relative overflow-hidden rounded-3xl shadow-float">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`https://picsum.photos/seed/${STEP_SEEDS[i % STEP_SEEDS.length]}/1200/800`}
                     alt={step.title ?? "Step"}

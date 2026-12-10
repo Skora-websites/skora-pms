@@ -1,8 +1,7 @@
-import { NextResponse } from "next/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations } from "@/lib/db/schema";
-import { apiError, apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 

@@ -3,7 +3,7 @@
 //
 //   node scripts/run-tests.mjs [extra args...]   # e.g. -- --watch
 //
-import { execSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";

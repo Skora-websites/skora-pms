@@ -1,11 +1,10 @@
-import { NextResponse } from "next/server";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { consultationPrescriptionUploads, users } from "@/lib/db/schema";
 import { apiError, apiOk, csrfGuard, requirePatientActor } from "@/app/api/mobile/_helpers";
-import { resolveWithinStorage, sniffDocument, STORAGE_DIR } from "@/lib/utils/uploads";
+import { sniffDocument, STORAGE_DIR } from "@/lib/utils/uploads";
 
 export const runtime = "nodejs";
 

@@ -19,7 +19,6 @@ import "dotenv/config";
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings, billingTypes, transactions } from "@/lib/db/schema";
 import { withCleanFixtures } from "../../../../tests/helpers/db";

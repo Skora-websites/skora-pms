@@ -4,7 +4,7 @@ import {
   getTodaysAppointments,
   isPracticeWideUser,
 } from "@/lib/queries/doctor";
-import { apiOk, anchorDoctorId, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -25,7 +25,6 @@ export async function GET() {
   const user = await requireDoctorModule("dashboard");
   if (user instanceof Response) return user;
 
-  const doctorId = anchorDoctorId(user);
   const isPracticeWide = isPracticeWideUser(user.role);
   const scope = isPracticeWide ? await resolveDoctorScope(user) : [user.id];
 

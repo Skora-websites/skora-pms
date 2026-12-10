@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { supportTickets, supportTicketMessages, users } from "@/lib/db/schema";
+import { supportTickets, supportTicketMessages } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
 

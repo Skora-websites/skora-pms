@@ -36,6 +36,7 @@ export default async function BlogPage() {
                   className="group flex flex-col overflow-hidden rounded-2xl border border-brand-900/10 bg-white transition-all duration-300 hover:-translate-y-1 hover:shadow-soft"
                 >
                   {publicUploadUrl(post.image) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
                     <img
                       src={publicUploadUrl(post.image) ?? ""}
                       alt={post.title}

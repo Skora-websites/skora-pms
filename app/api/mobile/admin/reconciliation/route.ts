@@ -1,5 +1,4 @@
-import { NextResponse } from "next/server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings } from "@/lib/db/schema";
 import { inArray } from "drizzle-orm";

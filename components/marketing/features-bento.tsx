@@ -134,6 +134,7 @@ export function FeaturesBento({
                   key={item.id}
                   className={`group relative overflow-hidden rounded-3xl bg-navy-950 ${span}`}
                 >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img}
                     alt={item.title ?? "Feature"}
@@ -175,6 +176,7 @@ export function FeaturesBento({
                     </p>
                   </div>
                   <div className="mt-6 h-36 w-full shrink-0 overflow-hidden rounded-2xl md:mt-0 md:h-40 md:w-64">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={img}
                       alt={item.title ?? "Patient records"}

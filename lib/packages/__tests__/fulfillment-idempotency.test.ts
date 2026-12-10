@@ -14,7 +14,7 @@ import "dotenv/config";
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { withCleanFixtures } from "../../../tests/helpers/db";
 import { makeUser } from "../../../tests/helpers/fixtures";
 import { db, schema } from "@/lib/db";
