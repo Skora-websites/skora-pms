@@ -17,6 +17,13 @@ type ClinicDoctorLink = {
   isActive: boolean | null;
 };
 
+type ClinicAppointmentLink = {
+  patientName: string | null;
+  date: string;
+  time: string;
+  status: string;
+};
+
 type ClinicRow = {
   id: number;
   clinicName: string;
@@ -30,6 +37,8 @@ type ClinicRow = {
   clinicLogo: string | null;
   /** Sub-list (clinics audit): doctor members beyond the owner. */
   doctors: ClinicDoctorLink[];
+  /** Sub-list (clinics audit): recent appointments at this clinic. */
+  appointments: ClinicAppointmentLink[];
 };
 
 type DoctorOption = { id: number; name: string };
@@ -250,6 +259,27 @@ export function ClinicsPanel({
                     {c.doctors.length === 0 && (
                       <li className="text-xs text-slate-400">No other doctors at this clinic.</li>
                     )}
+                  </ul>
+                </details>
+                <details className="mt-3 group border-t border-slate-100 pt-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-500 transition-colors hover:text-brand-800">
+                    <span>Recent appointments ({c.appointments.length})</span>
+                    <span className="text-[10px] text-slate-400 group-open:hidden">show ▾</span>
+                    <span className="hidden text-[10px] text-slate-400 group-open:inline">hide ▴</span>
+                  </summary>
+                  <ul className="mt-2 space-y-1.5">
+                    {c.appointments.length === 0 && (
+                      <li className="text-xs text-slate-400">No appointments booked yet.</li>
+                    )}
+                    {c.appointments.map((a, i) => (
+                      <li key={`${a.date}:${a.time}:${i}`} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="min-w-0 truncate text-slate-600">{a.patientName ?? "Walk-in patient"}</span>
+                        <span className="flex flex-shrink-0 items-center gap-2">
+                          <span className="text-slate-400">{a.date} · {a.time}</span>
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] capitalize text-slate-500">{a.status.replace(/_/g, " ")}</span>
+                        </span>
+                      </li>
+                    ))}
                   </ul>
                 </details>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">

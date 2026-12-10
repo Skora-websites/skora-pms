@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, MapPin, Phone, BadgeCheck, GraduationCap, Mail } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
-import { getDoctorDetails } from "@/lib/queries/super-admin";
+import { getDoctorDetails, getDoctorDetailExtras } from "@/lib/queries/super-admin";
 import { PageHeader, StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, formatINR, initials } from "@/lib/utils";
 
@@ -22,6 +22,8 @@ export default async function DoctorDetailPage({
   const data = await getDoctorDetails(doctorId);
   if (!data) notFound();
   const { doctor, clinics } = data;
+  // Detail sub-lists (clinics audit): recent appointments + registered patients.
+  const { appointments, patients } = await getDoctorDetailExtras(doctorId);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -89,6 +91,61 @@ export default async function DoctorDetailPage({
               </div>
             ))}
           </div>
+        )}
+      </div>
+
+      {/* Recent appointments */}
+      <div className="mt-6">
+        <h2 className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">
+          Recent appointments ({appointments.length})
+        </h2>
+        {appointments.length === 0 ? (
+          <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
+            No appointments booked yet.
+          </p>
+        ) : (
+          <ul className="card divide-y divide-slate-100">
+            {appointments.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-ink">{a.patientName ?? a.patientPhone ?? "Walk-in patient"}</p>
+                  <p className="text-xs text-slate-400">
+                    {a.clinicName ?? "No clinic"} · {a.caseType.replace(/_/g, " ")}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-500">
+                    {a.date} · {a.time}
+                  </span>
+                  <StatusBadge status={a.status} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* Patients */}
+      <div className="mt-6">
+        <h2 className="mb-3 text-[17px] font-semibold tracking-[-0.01em] text-ink">
+          Patients ({patients.length})
+        </h2>
+        {patients.length === 0 ? (
+          <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">
+            No registered patients yet.
+          </p>
+        ) : (
+          <ul className="card divide-y divide-slate-100">
+            {patients.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm">
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-ink">{p.name}</p>
+                  <p className="text-xs text-slate-400">{p.phone ?? "—"}</p>
+                </div>
+                <span className="text-xs text-slate-500">added {formatDate(p.createdAt)}</span>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
     </div>

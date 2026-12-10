@@ -5,6 +5,7 @@ import {
   users,
   doctorClinics,
   clinicDoctors,
+  appointments,
   billings,
   auditLogs,
   blogs,
@@ -100,6 +101,83 @@ export async function getDoctorsForClinics(clinicIds: number[]): Promise<Map<num
   for (const r of members) {
     const list = map.get(r.clinicId) ?? [];
     list.push({ clinicId: r.clinicId, doctorId: r.doctorId, doctorName: r.doctorName, specialization: r.specialization, isActive: r.isActive });
+    map.set(r.clinicId, list);
+  }
+  return map;
+}
+
+/**
+ * Detail sub-lists for one doctor's page: their most recent appointments
+ * (patient name joined) and their registered patients. Patients anchor to a
+ * doctor through the reference_role_id semantic (doctor_id OR
+ * reference_role_id), same rule the business registrations list uses.
+ */
+export const getDoctorDetailExtras = cache(async (doctorId: number) => {
+  const [appts, patients] = await Promise.all([
+    db
+      .select({
+        id: appointments.id,
+        patientName: users.name,
+        patientPhone: users.phone,
+        date: appointments.date,
+        time: appointments.time,
+        status: appointments.status,
+        caseType: appointments.caseType,
+        clinicName: doctorClinics.clinicName,
+      })
+      .from(appointments)
+      .leftJoin(users, eq(users.id, appointments.patientId))
+      .leftJoin(doctorClinics, eq(doctorClinics.id, appointments.clinicId))
+      .where(eq(appointments.doctorId, doctorId))
+      .orderBy(desc(appointments.date), desc(appointments.time))
+      .limit(10),
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        phone: users.phone,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .where(
+        and(
+          eq(users.role, "patient"),
+          sql`(${users.doctorId} = ${doctorId} OR ${users.referenceRoleId} = ${doctorId})`
+        )
+      )
+      .orderBy(desc(users.createdAt))
+      .limit(10),
+  ]);
+  return { appointments: appts, patients };
+});
+
+/**
+ * Detail sub-lists for the Manage clinics cards: the most recent appointments
+ * per clinic, capped per clinic after a single bulk fetch (latest 100 across
+ * the listed clinics, then grouped and truncated in JS — no per-row fan-out).
+ */
+export async function getRecentAppointmentsForClinics(clinicIds: number[]): Promise<Map<number, { patientName: string | null; date: string; time: string; status: string }[]>> {
+  const ids = clinicIds.filter((id) => Number.isInteger(id) && id > 0);
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({
+      clinicId: appointments.clinicId,
+      patientName: users.name,
+      date: appointments.date,
+      time: appointments.time,
+      status: appointments.status,
+    })
+    .from(appointments)
+    .leftJoin(users, eq(users.id, appointments.patientId))
+    .where(inArray(appointments.clinicId, ids))
+    .orderBy(desc(appointments.date), desc(appointments.time))
+    .limit(100);
+  const map = new Map<number, { patientName: string | null; date: string; time: string; status: string }[]>();
+  for (const r of rows) {
+    if (r.clinicId === null) continue;
+    const list = map.get(r.clinicId) ?? [];
+    if (list.length >= 5) continue;
+    list.push({ patientName: r.patientName, date: r.date, time: r.time, status: r.status });
     map.set(r.clinicId, list);
   }
   return map;
