@@ -73,17 +73,17 @@ async function http(method: string, path: string, cookie: string, body?: unknown
 
 async function main() {
   console.log("=== SOS lifecycle HTTP smoke ===");
-  const [doctors] = await pool.execute("SELECT id FROM users WHERE role='doctor' LIMIT 1");
-  const [patients] = await pool.execute("SELECT id FROM users WHERE role='patient' LIMIT 1");
-  const [others] = await pool.execute(
+  const [doctors] = await pool.execute<mysql.RowDataPacket[]>("SELECT id FROM users WHERE role='doctor' LIMIT 1");
+  const [patients] = await pool.execute<mysql.RowDataPacket[]>("SELECT id FROM users WHERE role='patient' LIMIT 1");
+  const [others] = await pool.execute<mysql.RowDataPacket[]>(
     "SELECT id FROM users WHERE role='patient' AND id <> ? LIMIT 1",
-    [(patients as any[])[0].id]
+    [patients[0].id]
   );
-  const doctorId = (doctors as any[])[0].id as number;
-  const patientId = (patients as any[])[0].id as number;
+  const doctorId = doctors[0].id as number;
+  const patientId = patients[0].id as number;
   // The seed DB may have only one patient — the IDOR checks need a second
   // one. Skip them (recorded as passes-with-note) rather than fail the run.
-  const foreignId = ((others as any[])[0]?.id ?? null) as number | null;
+  const foreignId = (others[0]?.id ?? null) as number | null;
   const hasForeign = foreignId !== null;
 
   const doctorCookie = await createSession(doctorId);
@@ -94,11 +94,11 @@ async function main() {
   // Seed one for the run and restore it after — the tracker's null-handling
   // and the call action's missing-number guard are both worth exercising,
   // but the masked-string assertions need a number to mask.
-  const [ph] = await pool.execute("SELECT phone FROM users WHERE id = ?", [doctorId]);
-  const originalPhone = (ph as any[])[0].phone as string | null;
+  const [ph] = await pool.execute<mysql.RowDataPacket[]>("SELECT phone FROM users WHERE id = ?", [doctorId]);
+  const originalPhone = ph[0].phone as string | null;
   await pool.execute("UPDATE users SET phone = '+919876543210' WHERE id = ?", [doctorId]);
-  const [pph] = await pool.execute("SELECT phone FROM users WHERE id = ?", [patientId]);
-  const originalPatientPhone = (pph as any[])[0].phone as string | null;
+  const [pph] = await pool.execute<mysql.RowDataPacket[]>("SELECT phone FROM users WHERE id = ?", [patientId]);
+  const originalPatientPhone = pph[0].phone as string | null;
   await pool.execute("UPDATE users SET phone = '+919123456780' WHERE id = ?", [patientId]);
 
   // Seed: on-duty doctor + accepted SOS request + case, with the new attestation fields.
@@ -107,11 +107,11 @@ async function main() {
      VALUES (?, 'accepted', '12.9715987', '77.5945660', 10, 'android', 'smoke-device-001', ?, NOW(), NOW())`,
     [patientId, doctorId]
   );
-  const [reqRow] = await pool.execute(
+  const [reqRow] = await pool.execute<mysql.RowDataPacket[]>(
     "SELECT id FROM sos_requests WHERE patient_id = ? ORDER BY id DESC LIMIT 1",
     [patientId]
   );
-  const requestId = (reqRow as any[])[0].id as number;
+  const requestId = reqRow[0].id as number;
   await pool.execute(
     `INSERT INTO sos_cases (sos_request_id, patient_id, doctor_id, clinic_id, status, created_at)
      VALUES (?, ?, ?, 1, 'open', NOW())`,
@@ -121,24 +121,26 @@ async function main() {
   try {
     // 1. Web patient tracker
     const web = await http("GET", `/api/patient/sos/status/${requestId}`, patientCookie);
-    const wj = web.json as any;
+    const wj = web.json as { doctor?: { phone?: string }; maskedCallAvailable?: boolean } | null;
     check("web tracker 200 for owner", web.status === 200);
-    check("doctor phone masked in tracker", typeof wj?.doctor?.phone === "string" && /\u2022/.test(wj.doctor.phone) && !/[0-9]{5,}/.test(wj.doctor.phone.replace(/•/g, "")), `phone=${wj?.doctor?.phone}`);
+    const webPhone = wj?.doctor?.phone;
+    check("doctor phone masked in tracker", typeof webPhone === "string" && /\u2022/.test(webPhone) && !/[0-9]{5,}/.test(webPhone.replace(/•/g, "")), `phone=${webPhone}`);
     check("maskedCallAvailable flag present", typeof wj?.maskedCallAvailable === "boolean");
 
     // 2. Mobile tracker mirror
     const mob = await http("GET", `/api/mobile/patient/sos/status/${requestId}`, patientCookie);
-    const mj = mob.json as any;
+    const mj = mob.json as { data?: { doctor?: { phone?: string } } } | null;
     check("mobile tracker 200 with {data} envelope", mob.status === 200 && !!mj?.data);
-    check("mobile tracker masks phone too", typeof mj?.data?.doctor?.phone === "string" && /\u2022/.test(mj.data.doctor.phone));
+    const mobilePhone = mj?.data?.doctor?.phone;
+    check("mobile tracker masks phone too", typeof mobilePhone === "string" && /\u2022/.test(mobilePhone));
 
     // 3. Masked call while Exotel is unconfigured → 503, no phantom increment
-    const [beforeCnt] = await pool.execute("SELECT masked_call_count FROM sos_cases WHERE sos_request_id = ?", [requestId]);
-    const before = (beforeCnt as any[])[0].masked_call_count as number;
+    const [beforeCnt] = await pool.execute<mysql.RowDataPacket[]>("SELECT masked_call_count FROM sos_cases WHERE sos_request_id = ?", [requestId]);
+    const before = beforeCnt[0].masked_call_count as number;
     const call = await http("POST", `/api/mobile/patient/sos/${requestId}/call`, patientCookie);
     check("masked call 503 when unconfigured", call.status === 503, JSON.stringify(call.json));
-    const [afterCnt] = await pool.execute("SELECT masked_call_count FROM sos_cases WHERE sos_request_id = ?", [requestId]);
-    const after = (afterCnt as any[])[0].masked_call_count as number;
+    const [afterCnt] = await pool.execute<mysql.RowDataPacket[]>("SELECT masked_call_count FROM sos_cases WHERE sos_request_id = ?", [requestId]);
+    const after = afterCnt[0].masked_call_count as number;
     check("failed call does not increment counter", before === after, `${before} → ${after}`);
 
     // 4. IDOR safety — foreign patient sees a miss, not a 403

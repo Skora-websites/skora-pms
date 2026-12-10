@@ -17,6 +17,9 @@ const eslintConfig = defineConfig([
     "storage/**",
     // Mobile React Native app — separate project with its own tooling.
     "skora-mobile/**",
+    // Local scratch probes and one-off audit scripts (also skipped by the
+    // test runner) — not held to production lint rules.
+    ".local-scratch/**",
   ]),
 ]);
 
