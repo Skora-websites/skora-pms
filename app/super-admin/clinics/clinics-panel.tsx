@@ -208,30 +208,32 @@ export function ClinicsPanel({
       {clinics.length === 0 ? (
         <EmptyState icon={Building2} title="No clinics yet" description="Clinics created by doctors appear here." />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="card divide-y divide-slate-100">
           {clinics.map((c) => (
-            <div key={c.id} className="card card-hover overflow-hidden">
-              <div className="h-20 bg-brand-800 p-4">
-                <div className="flex items-start justify-between">
-                  <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15 text-white">
-                    <Building2 className="h-5 w-5" />
-                  </span>
-                  <StatusBadge status={c.isActive ? "active" : "inactive"} />
+            <li key={c.id} className="px-4 py-4 sm:px-5">
+              {/* Main row — one line per clinic */}
+              <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+                <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-800 text-white">
+                  <Building2 className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 className="truncate font-semibold text-ink">{c.clinicName}</h3>
+                  <p className="truncate text-xs text-slate-400">Owned by {c.doctorName} · since {formatDate(c.createdAt)}</p>
                 </div>
+                <p className="hidden w-56 flex-shrink-0 items-center gap-1.5 text-sm text-slate-500 md:flex">
+                  <MapPin className="h-4 w-4 flex-shrink-0 text-brand-700" />
+                  <span className="truncate">{c.address}</span>
+                </p>
+                <p className="hidden w-32 flex-shrink-0 items-center gap-1.5 text-sm text-slate-500 lg:flex">
+                  <Phone className="h-4 w-4 flex-shrink-0 text-brand-700" />
+                  <span className="truncate">{c.phone}</span>
+                </p>
+                <span className="hidden w-20 flex-shrink-0 text-right text-sm font-semibold text-brand-800 lg:block">
+                  {formatINR(c.consultationFee)}
+                </span>
+                <StatusBadge status={c.isActive ? "active" : "inactive"} />
               </div>
-              <div className="p-5">
-                <h3 className="text-[17px] font-semibold tracking-[-0.01em] text-ink">{c.clinicName}</h3>
-                <p className="mt-1 text-sm text-slate-500">Owned by {c.doctorName}</p>
-                <div className="mt-4 space-y-2 text-sm text-slate-500">
-                  <p className="flex items-start gap-2">
-                    <MapPin className="mt-0.5 h-4 w-4 flex-shrink-0 text-brand-700" />
-                    {c.address}
-                  </p>
-                  <p className="flex items-center gap-2">
-                    <Phone className="h-4 w-4 flex-shrink-0 text-brand-700" /> {c.phone}
-                  </p>
-                </div>
-                <details className="mt-4 group border-t border-slate-100 pt-3">
+              <details className="mt-3 group border-t border-slate-100 pt-3">
                   <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-500 transition-colors hover:text-brand-800">
                     <span>Doctors ({c.doctors.length + 1})</span>
                     <span className="text-[10px] text-slate-400 group-open:hidden">show ▾</span>
@@ -282,10 +284,6 @@ export function ClinicsPanel({
                     ))}
                   </ul>
                 </details>
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-400">
-                  <span className="font-semibold text-brand-800">{formatINR(c.consultationFee)} / visit</span>
-                  <span>Since {formatDate(c.createdAt)}</span>
-                </div>
                 <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
                   <button
                     type="button"
@@ -308,10 +306,9 @@ export function ClinicsPanel({
                     {confirmDelete?.id === c.id ? "Click again to confirm" : "Delete"}
                   </button>
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
+              </li>
+            ))}
+        </ul>
       )}
 
       {creating && <ClinicForm doctors={doctors} onDone={() => setCreating(false)} />}

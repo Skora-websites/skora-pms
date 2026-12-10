@@ -35,82 +35,72 @@ export default async function DoctorsPage({
       {doctors.length === 0 ? (
         <EmptyState icon={UserCog} title="No doctors found" description="Try a different search term." />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {doctors.map((d) => (
-            <div key={d.id} className="card card-hover p-5">
-              <div className="flex items-center gap-3">
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-700 text-sm font-bold text-white">
-                  {initials(d.name)}
-                </span>
-                <div className="min-w-0">
-                  <Link href={`/super-admin/doctors/${d.id}`} className="truncate font-semibold text-ink hover:text-brand-800 hover:underline">
-                    {d.name}
-                  </Link>
-                  <p className="truncate text-xs text-slate-400">{d.email}</p>
+        <ul className="card divide-y divide-slate-100">
+          {doctors.map((d) => {
+            const links = clinicMap.get(d.id) ?? [];
+            return (
+              <li key={d.id} className="px-4 py-4 sm:px-5">
+                {/* Main row — one line per doctor */}
+                <div className="flex flex-wrap items-center gap-3 sm:flex-nowrap sm:gap-4">
+                  <span className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-brand-700 text-sm font-bold text-white">
+                    {initials(d.name)}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <Link href={`/super-admin/doctors/${d.id}`} className="truncate font-semibold text-ink hover:text-brand-800 hover:underline">
+                      {d.name}
+                    </Link>
+                    <p className="truncate text-xs text-slate-400">
+                      {d.email} · 🪪 {d.registrationNumber ?? "—"}
+                    </p>
+                  </div>
+                  <p className="hidden w-32 flex-shrink-0 text-sm text-slate-500 md:block">{d.phone ?? "—"}</p>
+                  <p className="hidden w-32 flex-shrink-0 truncate text-sm text-slate-500 lg:block" title={d.qualification ?? ""}>
+                    {d.qualification ?? "—"}
+                  </p>
+                  <StatusBadge status={d.status ?? "active"} />
+                  <div className="flex flex-shrink-0 items-center gap-2">
+                    <DoctorPermissionsDialog doctorId={d.id} doctorName={d.name} />
+                    <DoctorStatusToggle doctorId={d.id} currentStatus={d.status ?? "active"} />
+                  </div>
                 </div>
-                <div className="ml-auto"><StatusBadge status={d.status ?? "active"} /></div>
-              </div>
-              <div className="mt-4 space-y-1.5 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                <p>📞 {d.phone ?? "—"}</p>
-                <p>🎓 {d.qualification ?? "—"}</p>
-                <p>🪪 {d.registrationNumber ?? "—"}</p>
-                <p>Joined {formatDate(d.createdAt)}</p>
-              </div>
-              <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                {(() => {
-                  const links = clinicMap.get(d.id) ?? [];
-                  return (
-                    <details className="w-full group">
-                      <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-500 transition-colors hover:text-brand-800">
-                        <span>
-                          Clinics ({links.length})
+
+                {/* Sub-list — the doctor's clinics */}
+                <details className="mt-3 group border-t border-slate-100 pt-3">
+                  <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-semibold text-slate-500 transition-colors hover:text-brand-800">
+                    <span>Clinics ({links.length})</span>
+                    <span className="text-[10px] text-slate-400 group-open:hidden">show ▾</span>
+                    <span className="hidden text-[10px] text-slate-400 group-open:inline">hide ▴</span>
+                  </summary>
+                  <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
+                    {links.length === 0 && <li className="text-xs text-slate-400">No clinics yet.</li>}
+                    {links.map((l) => (
+                      <li key={`${l.clinicId}:${l.relation}`} className="flex items-center justify-between gap-2 text-xs">
+                        <Link href={`/super-admin/clinics`} className="truncate font-medium text-slate-600 hover:text-brand-800 hover:underline">
+                          {l.clinicName}
+                        </Link>
+                        <span className="flex flex-shrink-0 items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                              l.relation === "owner" ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {l.relation === "owner" ? "Owner" : "Member"}
+                          </span>
+                          {l.isActive === false && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-400">inactive</span>
+                          )}
                         </span>
-                        <span className="text-[10px] text-slate-400 group-open:hidden">show ▾</span>
-                        <span className="hidden text-[10px] text-slate-400 group-open:inline">hide ▴</span>
-                      </summary>
-                      <ul className="mt-2 space-y-1.5">
-                        {links.length === 0 && <li className="text-xs text-slate-400">No clinics yet.</li>}
-                        {links.map((l) => (
-                          <li key={`${l.clinicId}:${l.relation}`} className="flex items-center justify-between gap-2 text-xs">
-                            <Link
-                              href={`/super-admin/clinics`}
-                              className="truncate font-medium text-slate-600 hover:text-brand-800 hover:underline"
-                            >
-                              {l.clinicName}
-                            </Link>
-                            <span className="flex flex-shrink-0 items-center gap-1.5">
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  l.relation === "owner" ? "bg-brand-50 text-brand-800" : "bg-slate-100 text-slate-500"
-                                }`}
-                              >
-                                {l.relation === "owner" ? "Owner" : "Member"}
-                              </span>
-                              {l.isActive === false && (
-                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-400">inactive</span>
-                              )}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    </details>
-                  );
-                })()}
-              </div>
-              <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                <DoctorPermissionsDialog doctorId={d.id} doctorName={d.name} />
-                <div className="flex items-center gap-2">
-                  <DoctorStatusToggle doctorId={d.id} currentStatus={d.status ?? "active"} />
-                  {d.trialEndsAt && (
-                    <span className="text-[11px] font-medium text-slate-400">
-                      Trial ends {formatDate(d.trialEndsAt)}
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+                {d.trialEndsAt && (
+                  <p className="mt-2 text-[11px] text-slate-400">Trial ends {formatDate(d.trialEndsAt)}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );
