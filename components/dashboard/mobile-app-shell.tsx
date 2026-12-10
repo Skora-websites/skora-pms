@@ -231,24 +231,47 @@ export function MobileAppShell({
                 <X className="h-5 w-5" />
               </button>
             </div>
-            <div className="grid max-h-[50vh] grid-cols-4 gap-1 overflow-y-auto pb-3 pt-2">
-              {[...moreItems, ...primary].map((item) => {
-                const active = isActive(item.href, item.exact);
-                const Icon = ICON_MAP[item.icon] ?? Grid2x2;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={closeAll}
-                    className={cn("flex flex-col items-center gap-1 rounded-2xl px-2 py-3", active ? "bg-brand-50" : "active:bg-slate-50")}
-                  >
-                    <Icon className={cn("h-6 w-6", active ? "text-brand-800" : "text-slate-400")} />
-                    <span className={cn("w-full truncate text-center text-[10px] font-semibold", active ? "text-brand-800" : "text-slate-500")}>
-                      {item.label}
-                    </span>
-                  </Link>
-                );
-              })}
+            <div className="max-h-[50vh] overflow-y-auto pb-3 pt-2">
+              {(() => {
+                // Group by section caption (same encounter-order rule as the
+                // desktop sidebar) so "Business" / "Upcoming Appointments"
+                // carry into the More sheet instead of a flat wall of icons.
+                const combined = [...moreItems, ...primary];
+                const groups: { section: string | undefined; items: NavItem[] }[] = [];
+                for (const item of combined) {
+                  const last = groups[groups.length - 1];
+                  if (last && last.section === item.section) last.items.push(item);
+                  else groups.push({ section: item.section, items: [item] });
+                }
+                return groups.map((g, gi) => (
+                  <div key={g.section ?? `g${gi}`} className="mb-1">
+                    {g.section && (
+                      <p className="px-1 pb-1 pt-2 text-[10px] font-bold uppercase tracking-wide text-slate-400 first:pt-0">
+                        {g.section}
+                      </p>
+                    )}
+                    <div className="grid grid-cols-4 gap-1">
+                      {g.items.map((item) => {
+                        const active = isActive(item.href, item.exact);
+                        const Icon = ICON_MAP[item.icon] ?? Grid2x2;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={closeAll}
+                            className={cn("flex flex-col items-center gap-1 rounded-2xl px-2 py-3", active ? "bg-brand-50" : "active:bg-slate-50")}
+                          >
+                            <Icon className={cn("h-6 w-6", active ? "text-brand-800" : "text-slate-400")} />
+                            <span className={cn("w-full truncate text-center text-[10px] font-semibold", active ? "text-brand-800" : "text-slate-500")}>
+                              {item.label}
+                            </span>
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ));
+              })()}
             </div>
           </div>
         </div>
