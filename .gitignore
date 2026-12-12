@@ -151,3 +151,8 @@ shot1.png
 
 # local session scratch (never commit)
 .local-scratch/
+
+# OpenSpec scaffolding (kept local, not shared via git)
+openspec/
+# Browser-audit screenshots
+shots/
