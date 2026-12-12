@@ -71,11 +71,13 @@ function buildCsp(nonce: string): string {
     // local agent-toolbar port (4747) so its session-sync probes aren't
     // CSP-blocked in the console. Production additionally allows Razorpay's
     // checkout endpoints — the Checkout.js modal posts to api.razorpay.com
-    // and its beacons go to lumberjack.razorpay.com (audit V6).
+    // and its beacons go to lumberjack.razorpay.com (audit V6). Sentry's
+    // ingest relay must be allowed here or the browser silently drops every
+    // client error/trace/replay (SDK inits fine; send is what CSP blocks).
     `connect-src 'self'${
       isDev
         ? " ws://localhost:* http://localhost:4747 http://127.0.0.1:4747"
-        : " https://api.razorpay.com https://lumberjack.razorpay.com"
+        : " https://api.razorpay.com https://lumberjack.razorpay.com https://*.ingest.us.sentry.io"
     }`,
     // Frames — Razorpay Checkout renders its payment modal in a cross-origin
     // iframe (audit V6); without this the owner tier cannot complete a
