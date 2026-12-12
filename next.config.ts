@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -55,4 +56,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSentryConfig(nextConfig, {
+  // Sentry release + source-map upload settings (project skoracare-webportal).
+  // Set SENTRY_AUTH_TOKEN in the build environment to enable source-map
+  // uploads; without it builds still succeed and errors are still captured.
+  org: "skora-infotech-pvt-ltd",
+  project: "skoracare-webportal",
+});

@@ -15,10 +15,22 @@
  * refuses to serve. Set REDIS_URL (the code path already exists) to lift the
  * restriction deliberately.
  */
+import * as Sentry from "@sentry/nextjs";
+
+export const onRequestError = Sentry.captureRequestError;
+
 export async function register(): Promise<void> {
-  // Only the Node.js runtime hosts the limiter/hub; skip the check under Edge
-  // (which also lacks process.exit — silences the build warning).
+  // Edge runtime: load only the Sentry edge SDK; the limiter/hub are
+  // Node-only and the boot check below does not apply there.
+  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+    return;
+  }
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  // Load the Sentry server SDK before the boot checks so a failed
+  // single-instance assertion is still reported to Sentry.
+  await import("./sentry.server.config");
 
   const clusterSize = Number(process.env.pm2_cluster_size ?? 1);
   const multiInstanceReady = Boolean(process.env.REDIS_URL?.trim());
