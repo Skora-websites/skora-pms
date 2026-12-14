@@ -270,6 +270,10 @@ async function main() {
     // existing doctor roles.
     "registrations", "registrations-list", "registrations-create", "registrations-edit", "registrations-delete",
     "billing", "billing-list", "billing-create", "billing-edit", "billing-delete", "billing-print", "billing-approve",
+    // Read-only practice ledger (2026-12): the mobile Ledger screen reads
+    // GET /mobile/doctor/income-expense whose route gates on the module
+    // permission. Writes (create/edit/delete) stay with reception + owner.
+    "income-expense", "income-expense-list",
     "home-visit", "home-visit-list", "home-visit-create", "home-visit-edit", "home-visit-delete",
     "test-booking", "test-booking-list", "test-booking-create", "test-booking-edit", "test-booking-delete",
   ];
