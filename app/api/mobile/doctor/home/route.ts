@@ -25,8 +25,13 @@ export async function GET() {
   const user = await requireDoctorModule("dashboard");
   if (user instanceof Response) return user;
 
+  // Scope: receptionists see the whole practice; clinic-owner doctors see
+  // their practice's doctors too (listDoctorIdsFor) — this MUST match the
+  // appointments list route's resolveDoctorScope, otherwise the owner's
+  // "Today's Scheduled Clinic Queue" is empty while the appointments screen
+  // shows rows booked against the practice's other doctor profiles.
   const isPracticeWide = isPracticeWideUser(user.role);
-  const scope = isPracticeWide ? await resolveDoctorScope(user) : [user.id];
+  const scope = await resolveDoctorScope(user);
 
   const [todays, recent, stats] = await Promise.all([
     getTodaysAppointments(scope),
