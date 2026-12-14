@@ -1,0 +1,352 @@
+{
+ "status": "SUCCESS",
+ "geocoded_waypoints": [
+  {
+   "geocoder_status": "OK",
+   "place_id": "tdr1v9qtj",
+   "types": []
+  },
+  {
+   "geocoder_status": "OK",
+   "place_id": "tdr1tykj9",
+   "types": []
+  }
+ ],
+ "routes": [
+  {
+   "summary": "",
+   "legs": [
+    {
+     "steps": [
+      {
+       "instructions": "Head southeast",
+       "distance": 31,
+       "readable_distance": "0 km 31 metres",
+       "maneuver": "depart",
+       "duration": 7,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.97166,
+        "lng": 77.59471
+       },
+       "end_location": {
+        "lat": 12.97156,
+        "lng": 77.59499
+       },
+       "bearing_before": 0,
+       "bearing_after": 112
+      },
+      {
+       "instructions": "Make a U-turn onto Vittal Mallya Road",
+       "distance": 111,
+       "readable_distance": "0 km 111 metres",
+       "maneuver": "u-turn",
+       "duration": 30,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.97156,
+        "lng": 77.59499
+       },
+       "end_location": {
+        "lat": 12.97202,
+        "lng": 77.59425
+       },
+       "bearing_before": 106,
+       "bearing_after": 15
+      },
+      {
+       "instructions": "Turn left onto Kasturba Road",
+       "distance": 45,
+       "readable_distance": "0 km 45 metres",
+       "maneuver": "turn-left",
+       "duration": 10,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.97202,
+        "lng": 77.59425
+       },
+       "end_location": {
+        "lat": 12.97175,
+        "lng": 77.594
+       },
+       "bearing_before": 291,
+       "bearing_after": 243
+      },
+      {
+       "instructions": "Continue onto Vittal Mallya Road",
+       "distance": 500,
+       "readable_distance": "0 km 500 metres",
+       "maneuver": "continue",
+       "duration": 64,
+       "readable_duration": "0 hours 2 minutes",
+       "start_location": {
+        "lat": 12.97175,
+        "lng": 77.594
+       },
+       "end_location": {
+        "lat": 12.96733,
+        "lng": 77.59494
+       },
+       "bearing_before": 174,
+       "bearing_after": 170
+      },
+      {
+       "instructions": "Continue onto Rajaram Mohan Roy Road",
+       "distance": 309,
+       "readable_distance": "0 km 309 metres",
+       "maneuver": "continue",
+       "duration": 92,
+       "readable_duration": "0 hours 2 minutes",
+       "start_location": {
+        "lat": 12.96733,
+        "lng": 77.59494
+       },
+       "end_location": {
+        "lat": 12.964999999999998,
+        "lng": 77.59631
+       },
+       "bearing_before": 165,
+       "bearing_after": 164
+      },
+      {
+       "instructions": "Keep right onto Raja Ram Mohan Roy Road",
+       "distance": 76,
+       "readable_distance": "0 km 76 metres",
+       "maneuver": "turn-slight-right",
+       "duration": 41,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.965,
+        "lng": 77.59631
+       },
+       "end_location": {
+        "lat": 12.96495,
+        "lng": 77.59701999999999
+       },
+       "bearing_before": 115,
+       "bearing_after": 97
+      },
+      {
+       "instructions": "Turn right onto Mission Road",
+       "distance": 93,
+       "readable_distance": "0 km 93 metres",
+       "maneuver": "turn-right",
+       "duration": 31,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.96495,
+        "lng": 77.59702
+       },
+       "end_location": {
+        "lat": 12.96419,
+        "lng": 77.59665999999999
+       },
+       "bearing_before": 91,
+       "bearing_after": 202
+      },
+      {
+       "instructions": "Turn left onto Langford Gardens Road",
+       "distance": 126,
+       "readable_distance": "0 km 126 metres",
+       "maneuver": "turn-left",
+       "duration": 33,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.96419,
+        "lng": 77.59666
+       },
+       "end_location": {
+        "lat": 12.963700000000003,
+        "lng": 77.59772
+       },
+       "bearing_before": 203,
+       "bearing_after": 112
+      },
+      {
+       "instructions": "Turn right onto Cornwell Cross Road",
+       "distance": 245,
+       "readable_distance": "0 km 245 metres",
+       "maneuver": "turn-right",
+       "duration": 84,
+       "readable_duration": "0 hours 2 minutes",
+       "start_location": {
+        "lat": 12.9637,
+        "lng": 77.59772
+       },
+       "end_location": {
+        "lat": 12.96225,
+        "lng": 77.59904000000002
+       },
+       "bearing_before": 113,
+       "bearing_after": 202
+      },
+      {
+       "instructions": "Turn right onto O'Shaungnessy Road",
+       "distance": 43,
+       "readable_distance": "0 km 43 metres",
+       "maneuver": "turn-right",
+       "duration": 9,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.96225,
+        "lng": 77.59904
+       },
+       "end_location": {
+        "lat": 12.961929999999999,
+        "lng": 77.5988
+       },
+       "bearing_before": 129,
+       "bearing_after": 216
+      },
+      {
+       "instructions": "Turn left",
+       "distance": 35,
+       "readable_distance": "0 km 35 metres",
+       "maneuver": "turn-left",
+       "duration": 9,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.96193,
+        "lng": 77.5988
+       },
+       "end_location": {
+        "lat": 12.961640000000001,
+        "lng": 77.59893000000001
+       },
+       "bearing_before": 216,
+       "bearing_after": 156
+      },
+      {
+       "instructions": "Turn left onto Langford Road",
+       "distance": 876,
+       "readable_distance": "0 km 876 metres",
+       "maneuver": "turn-left",
+       "duration": 222,
+       "readable_duration": "0 hours 4 minutes",
+       "start_location": {
+        "lat": 12.96164,
+        "lng": 77.59893
+       },
+       "end_location": {
+        "lat": 12.958020000000007,
+        "lng": 77.60600999999996
+       },
+       "bearing_before": 156,
+       "bearing_after": 111
+      },
+      {
+       "instructions": "Turn right onto Hosur Road",
+       "distance": 606,
+       "readable_distance": "0 km 606 metres",
+       "maneuver": "turn-right",
+       "duration": 129,
+       "readable_duration": "0 hours 3 minutes",
+       "start_location": {
+        "lat": 12.95802,
+        "lng": 77.60601
+       },
+       "end_location": {
+        "lat": 12.952660000000002,
+        "lng": 77.60528000000001
+       },
+       "bearing_before": 113,
+       "bearing_after": 109
+      },
+      {
+       "instructions": "Make a U-turn and continue on Hosur Road",
+       "distance": 257,
+       "readable_distance": "0 km 257 metres",
+       "maneuver": "u-turn",
+       "duration": 110,
+       "readable_duration": "0 hours 2 minutes",
+       "start_location": {
+        "lat": 12.95266,
+        "lng": 77.60528
+       },
+       "end_location": {
+        "lat": 12.954889999999999,
+        "lng": 77.60544
+       },
+       "bearing_before": 184,
+       "bearing_after": 270
+      },
+      {
+       "instructions": "Turn left onto Berlie Street Cross",
+       "distance": 353,
+       "readable_distance": "0 km 353 metres",
+       "maneuver": "turn-left",
+       "duration": 72,
+       "readable_duration": "0 hours 2 minutes",
+       "start_location": {
+        "lat": 12.95489,
+        "lng": 77.60544
+       },
+       "end_location": {
+        "lat": 12.955619999999998,
+        "lng": 77.60228
+       },
+       "bearing_before": 8,
+       "bearing_after": 275
+      },
+      {
+       "instructions": "Turn left",
+       "distance": 54,
+       "readable_distance": "0 km 54 metres",
+       "maneuver": "turn-left",
+       "duration": 8,
+       "readable_duration": "0 hours 1 minutes",
+       "start_location": {
+        "lat": 12.95562,
+        "lng": 77.60228
+       },
+       "end_location": {
+        "lat": 12.955169999999999,
+        "lng": 77.60205999999998
+       },
+       "bearing_before": 285,
+       "bearing_after": 205
+      },
+      {
+       "instructions": "You have arrived at your destination, on the right",
+       "distance": 0,
+       "readable_distance": "0 km 0 metres",
+       "maneuver": "arrive",
+       "duration": 0,
+       "readable_duration": "0 hours 0 minutes",
+       "start_location": {
+        "lat": 12.95517,
+        "lng": 77.60206
+       },
+       "end_location": {
+        "lat": 12.95517,
+        "lng": 77.60206
+       },
+       "bearing_before": 206,
+       "bearing_after": 0
+      }
+     ],
+     "distance": 3769,
+     "readable_distance": "3.77",
+     "duration": 958,
+     "readable_duration": "0 hours 16 minutes",
+     "start_location": {
+      "lat": 12.971656,
+      "lng": 77.594714
+     },
+     "end_location": {
+      "lat": 12.955174,
+      "lng": 77.602056
+     },
+     "start_address": "12.971656,77.594714",
+     "end_address": "12.955174,77.602056"
+    }
+   ],
+   "overview_polyline": "{odnA}erxMHWH_@GCIAE?GCYbACJEPABUv@HV@@DHHJDBRAb@E?AbAMp@IDAZELAHA`@Gb@GjEm@bAMn@ID?b@EnDg@^EHATCFA\\EDALAZCDAFA\\GTERENEHCHAHENGDAj@]lAs@`@WVSNQDKLWHYDi@?Q?EBi@?a@VHZJJDDBJFHBz@ZBERi@BIdAyCdA^DK\\cAFKrA}A@CrAaBDG~@n@n@UHCTs@\\iAFSZs@LY^w@BEVc@\\q@P_@BE?KR_@HMBAFAPWT_@PW@AHOJUBEDKP}@Jc@RkAH]T{@HWBMDIl@{A\\i@z@cARI`@mAVcAL[b@qABGDQFQTBjALhBRxFl@H@hBPb@Dl@FD?nBNrBLdADx@DF@h@@?Pk@AG?eAEgBK}CSKAQA_@EANKlBSxBMn@a@rBKj@ERMj@Ml@Q`AFBpAf@",
+   "travel_advisory": "",
+   "bounds": {},
+   "copyrights": "OLA Map data \u00a92024",
+   "warnings": []
+  }
+ ],
+ "source_from": "Ola Maps"
+}
