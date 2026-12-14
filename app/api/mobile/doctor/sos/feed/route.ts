@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sosOffers, sosRequests, users, sosCases, billings } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
@@ -130,5 +130,45 @@ export async function GET() {
     sosEarningsToday = 0;
   }
 
-  return apiOk({ offers, active, sosEarningsToday });
+  // Recently closed offers for this doctor — why an alert vanished from the
+  // feed instead of it just disappearing. Only two unambiguous cases: the
+  // winner's claim flipped this doctor's offer to `declined` on an accepted
+  // request, or the offer expired with the request. (A self-decline while the
+  // request is still pending is the doctor's own action — not news. Released
+  // claims delete their offers; those reach the doctor via notification.)
+  const closedCutoff = new Date(Date.now() - 3 * 60_000);
+  const closedRows = await db
+    .select({
+      requestId: sosOffers.sosRequestId,
+      offerStatus: sosOffers.status,
+      respondedAt: sosOffers.respondedAt,
+      complaint: sosRequests.complaint,
+      requestStatus: sosRequests.status,
+    })
+    .from(sosOffers)
+    .innerJoin(sosRequests, eq(sosRequests.id, sosOffers.sosRequestId))
+    .where(
+      and(
+        eq(sosOffers.doctorId, doctorId),
+        inArray(sosOffers.status, ["declined", "expired"]),
+        gt(sosOffers.respondedAt, closedCutoff)
+      )
+    )
+    .orderBy(desc(sosOffers.respondedAt))
+    .limit(3);
+  const recentlyClosed = closedRows
+    .map((r) => ({
+      requestId: r.requestId,
+      complaint: r.complaint,
+      respondedAt: r.respondedAt,
+      reason:
+        r.offerStatus === "expired"
+          ? "expired"
+          : r.requestStatus === "accepted"
+            ? "claimed"
+            : null,
+    }))
+    .filter((r) => r.reason !== null);
+
+  return apiOk({ offers, active, sosEarningsToday, recentlyClosed });
 }
