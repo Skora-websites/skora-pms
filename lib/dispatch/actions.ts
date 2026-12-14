@@ -447,13 +447,15 @@ export async function cancelSos(requestId: number): Promise<SosActionResult> {
     .set({ status: "cancelled", updatedAt: new Date() })
     .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.status, "open")));
 
-  // Kill any still-broadcast offers so the request leaves every doctor's
-  // feed immediately — the mobile feed filters on offer status, not request
-  // status, and 'expired' is the same terminal state expiry.ts uses.
+  // Kill every live offer — broadcast (other offered doctors' feeds) AND
+  // accepted (the claiming doctor's active bucket) — so the request leaves
+  // every doctor's feed immediately. The mobile feed buckets key on offer
+  // status, not request status, and 'expired' is the same terminal state
+  // expiry.ts uses.
   await db
     .update(sosOffers)
     .set({ status: "expired", respondedAt: new Date() })
-    .where(and(eq(sosOffers.sosRequestId, requestId), eq(sosOffers.status, "broadcast")));
+    .where(and(eq(sosOffers.sosRequestId, requestId), inArray(sosOffers.status, ["broadcast", "accepted"])));
 
   const offers = await db
     .select({ doctorId: sosOffers.doctorId })
