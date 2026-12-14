@@ -231,7 +231,16 @@ export const REGISTRY: Record<string, EntityConfig> = {
   // guarded dispatch APIs — a generic INSERT here would bypass dispatch) ──
   sosRequests: { table: schema.sosRequests, ops: readOnly(STAFF), filterColumns: ["status"] },
   sosOffers: { table: schema.sosOffers, ops: readOnly(STAFF), filterColumns: ["requestId"] },
-  sosCases: { table: schema.sosCases, ops: readOnly(STAFF), filterColumns: ["status"] },
+  sosCases: {
+    table: schema.sosCases,
+    ops: readOnly(STAFF),
+    filterColumns: ["status"],
+    // The identity code (digest + encrypted plaintext) never leaves the server
+    // through the generic layer — the OTP is served owner-only on the mobile
+    // status route, and the verify path reads the digest server-side.
+    hidden: ["patientOtp", "patientOtpEncrypted"],
+    immutable: ["patientOtp", "patientOtpEncrypted"],
+  },
   sosSettings: { table: schema.sosSettings, ops: { list: OWNERS, get: OWNERS, update: OWNERS } },
 
   // ── Platform tenancy (super admin only) ────────────────────────────────

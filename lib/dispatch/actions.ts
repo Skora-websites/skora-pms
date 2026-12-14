@@ -21,6 +21,8 @@ import { authRateLimit } from "@/lib/security/rate-limit";
 import { auditLog } from "@/lib/security/audit-log";
 import { createMaskedCall, maskPhone } from "@/lib/integrations/exotel";
 import { notifyUser } from "@/lib/notifications";
+import { sendNativePushToUser } from "@/lib/push/native";
+import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { SOS_LOCATION_PING_INTERVAL_S, SOS_REQUIRE_NATIVE_PLATFORM, type SosClientPlatform } from "@/lib/config";
 import { generateBillNumber } from "@/lib/utils";
 import { findNearbyOnDutyDoctors, haversineKm, maskPatient, resolveDoctorId, SOS_TTL_MIN } from "./geo";
@@ -350,6 +352,10 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
     .update(sosCases)
     .set({
       patientOtp: crypto.createHash("sha256").update(otp).digest("hex"),
+      // Encrypted-at-rest plaintext (migration 0053): the patient status route
+      // serves it to the request owner so the patient can read the code out at
+      // the door. The digest above keeps the verify path unchanged.
+      patientOtpEncrypted: encryptSecret(otp),
       distanceKm: distanceKm === null ? null : String(distanceKm),
       etaMinutes: etaMinutes,
     })
@@ -368,6 +374,14 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
       message: "Another doctor accepted this emergency request.",
       type: "info",
       link: "/doctor/emergency",
+    });
+    // Native push with the taken signal: the losing doctor's open alert
+    // dismisses INSTANTLY on this (no waiting for the feed poll).
+    void sendNativePushToUser(o.doctorId, {
+      title: "Emergency request taken",
+      body: "Another doctor accepted this emergency request.",
+      url: "/doctor/emergency", kind: "sos:taken", requestId,
+      critical: false,
     });
   }
 
@@ -544,6 +558,22 @@ export async function markSosArrived(requestId: number): Promise<SosActionResult
     .set({ arrivedAt: new Date(), updatedAt: new Date() })
     .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, doctorId)));
   broadcastToPatient(Number(caseRow.patientId), { type: "sos:status", requestId, status: "accepted" });
+  // Distinct arrival signal + notification: the patient must KNOW the doctor
+  // is at their location, not infer it from a banner on the next poll.
+  broadcastToPatient(Number(caseRow.patientId), { type: "sos:arrived", requestId });
+  void notifyUser({
+    userId: Number(caseRow.patientId),
+    title: "Your doctor is at your location",
+    message: "Your emergency doctor has arrived. Verify them with the code and start your consultation.",
+    type: "success",
+    link: "/patient/emergency",
+  });
+  void sendNativePushToUser(Number(caseRow.patientId), {
+    title: "Your doctor is at your location",
+    body: "Your emergency doctor has arrived. Verify them with the code and start your consultation.",
+    url: "/patient/emergency", kind: "sos:arrived", requestId,
+    critical: true,
+  });
   revalidatePath("/doctor/emergency");
   revalidatePath("/patient/emergency");
   return { error: null };

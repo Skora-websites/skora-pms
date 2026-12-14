@@ -2001,6 +2001,10 @@ export const sosCases = mysqlTable(
     arrivedAt: timestamp("arrived_at"),
     /** sha256 of the 6-digit code the patient must read out. Never the plaintext. */
     patientOtp: varchar("patient_otp", { length: 64 }),
+    /** Encrypted-at-rest plaintext of the same code (migration 0053) — the
+     *  patient status route serves it to the request owner so the patient can
+     *  read it out at the door. Never exposed through the generic CRUD layer. */
+    patientOtpEncrypted: varchar("patient_otp_encrypted", { length: 255 }),
     otpVerifiedAt: timestamp("otp_verified_at"),
     /** The bill generated on completion (earnings ledger). */
     billingId: bigint("billing_id", { mode: "number" }),

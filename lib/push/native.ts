@@ -30,6 +30,11 @@ export type NativePushPayload = {
   url?: string;
   tag?: string;
   critical?: boolean;
+  /** Machine-readable signal for the native app (e.g. "sos:taken",
+   *  "sos:arrived") — the client uses it for instant in-app reactions. */
+  kind?: string;
+  /** Related SOS request id, when the signal is about one. */
+  requestId?: number;
 };
 
 /** Expo message object (subset of the documented message request format). */
@@ -83,7 +88,12 @@ export function toExpoMessage(token: string, payload: NativePushPayload): ExpoMe
     to: token.trim(),
     title: payload.title,
     body: payload.body,
-    data: { url: payload.url ?? "/", tag: payload.tag ?? "skoracare" },
+    data: {
+      url: payload.url ?? "/",
+      tag: payload.tag ?? "skoracare",
+      ...(payload.kind ? { type: payload.kind } : {}),
+      ...(payload.requestId != null ? { requestId: payload.requestId } : {}),
+    },
     sound: "default",
     priority: critical ? "high" : "normal",
     channelId: critical ? "sos-alerts" : "default",

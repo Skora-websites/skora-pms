@@ -28,10 +28,15 @@ const lastSweepAt = new Map<number, number>();
  * Re-run discovery for a pending request; returns true if any new doctor
  * was offered the request.
  */
-export async function sweepPendingRequest(requestId: number): Promise<boolean> {
+export async function sweepPendingRequest(
+  requestId: number,
+  opts: { force?: boolean } = {},
+): Promise<boolean> {
   const now = Date.now();
-  const last = lastSweepAt.get(requestId);
-  if (last !== undefined && now - last < SWEEP_INTERVAL_MS) return false;
+  if (!opts?.force) {
+    const last = lastSweepAt.get(requestId);
+    if (last !== undefined && now - last < SWEEP_INTERVAL_MS) return false;
+  }
   lastSweepAt.set(requestId, now);
 
   const [req] = await db

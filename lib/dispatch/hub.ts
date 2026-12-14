@@ -35,6 +35,7 @@ export type SosEvent =
       patient: string;
     }
   | { type: "sos:taken"; requestId: number }
+  | { type: "sos:arrived"; requestId: number }
   | { type: "sos:cancelled"; requestId: number }
   /** Patient-side nudge: "re-fetch your request status now". */
   | { type: "sos:status"; requestId: number; status: string };

@@ -4,7 +4,9 @@ import { sosRequests, sosCases, users, billings } from "@/lib/db/schema";
 import { expireStalePendingRequest } from "@/lib/dispatch/expiry";
 import { sweepPendingRequest } from "@/lib/dispatch/discovery";
 import { escalateStaleRequest } from "@/lib/dispatch/escalation";
+import { releaseUnresponsiveClaim } from "@/lib/dispatch/release";
 import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
+import { decryptSecret } from "@/lib/security/crypto";
 import { requirePatientActor } from "@/app/api/mobile/_helpers";
 import { apiError, apiOk } from "@/app/api/mobile/_helpers";
 
@@ -69,6 +71,14 @@ export async function GET(
       // load-bearing here.
       void escalateStaleRequest(requestId);
     }
+  } else if (status === "accepted") {
+    // Unresponsive-claim release: a claiming doctor who stopped streaming GPS
+    // for 2 min loses the case; the request returns to pending and re-offers.
+    // Cheap check (the cutoff comparison is inside), driven by the motivated
+    // poller exactly like the expiry above.
+    if (await releaseUnresponsiveClaim(requestId)) {
+      status = "pending";
+    }
   }
 
   let doctor: {
@@ -87,6 +97,8 @@ export async function GET(
   let otpVerifiedAt: Date | null = null;
   let rating: number | null = null;
   let billingId: number | null = null;
+  /** Plaintext identity code, served to the owner once the case is claimed. */
+  let otp: string | null = null;
   let fare: number | null = null;
 
   if (req.acceptedBy) {
@@ -102,6 +114,7 @@ export async function GET(
         distanceKm: sosCases.distanceKm,
         arrivedAt: sosCases.arrivedAt,
         otpVerifiedAt: sosCases.otpVerifiedAt,
+        patientOtpEncrypted: sosCases.patientOtpEncrypted,
         rating: sosCases.rating,
         billingId: sosCases.billingId,
         totalAmount: billings.totalAmount,
@@ -127,6 +140,10 @@ export async function GET(
       arrivedAt = d.arrivedAt ?? null;
       otpVerifiedAt = d.otpVerifiedAt ?? null;
       rating = d.rating ?? null;
+      // The identity code, decrypted for the request owner ONLY once a doctor
+      // has claimed the case (product decision: the patient reads it out at
+      // the door). Empty until claimed — the field is omitted below then.
+      otp = decryptSecret(d.patientOtpEncrypted ?? "");
       billingId = d.billingId ?? null;
       fare = d.totalAmount === null ? null : Number(d.totalAmount);
     }
@@ -155,6 +172,8 @@ export async function GET(
     rating,
     billingId,
     fare,
+    // Omitted entirely while unclaimed — never an empty string.
+    ...(otp ? { otp } : {}),
     maskedCallAvailable: isExotelConfigured(),
   });
 }

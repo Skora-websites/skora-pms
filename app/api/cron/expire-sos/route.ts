@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { expireStalePendingRequests } from "@/lib/dispatch/expiry";
+import { releaseUnresponsiveClaims } from "@/lib/dispatch/release";
 import { escalateAllStaleRequests } from "@/lib/dispatch/escalation";
 import { resolveApiTokenHeader, touchApiToken } from "@/lib/auth/api-token";
 import { rateLimit } from "@/lib/security/rate-limit";
@@ -64,9 +65,14 @@ export async function GET(request: NextRequest) {
   // `expired`, so those are already terminal and the escalation sweep (which
   // only widens `pending` requests) skips them cleanly.
   const escalated = await escalateAllStaleRequests();
+  // Unresponsive-claim release: doctors who accepted and then went silent
+  // (no GPS pings for 2 min) lose the case; the request re-dispatches.
+  // Ordered after escalation: it only touches `accepted` requests, which the
+  // other two sweeps never modify.
+  const released = await releaseUnresponsiveClaims();
 
   return NextResponse.json(
-    { data: { expiredRequests: expired, escalatedRequests: escalated } },
+    { data: { expiredRequests: expired, escalatedRequests: escalated, releasedClaims: released } },
     { headers: { "Cache-Control": "no-store" } }
   );
 }
