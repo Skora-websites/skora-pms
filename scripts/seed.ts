@@ -263,6 +263,15 @@ async function main() {
     "schedule-list", "schedule-create", "schedule-edit", "schedule-delete",
     "follow-up", "follow-up-list", "follow-up-status-update",
     "support", "support-view",
+    // Practice-operations modules (2026-12, product-owner decision): the
+    // mobile doctor app surfaces Patients/Billing/Home Visits/Test Bookings,
+    // and a self-running doctor manages them without a receptionist seat.
+    // Mirrors the receptionist action sets; drizzle/0054 grants the same to
+    // existing doctor roles.
+    "registrations", "registrations-list", "registrations-create", "registrations-edit", "registrations-delete",
+    "billing", "billing-list", "billing-create", "billing-edit", "billing-delete", "billing-print", "billing-approve",
+    "home-visit", "home-visit-list", "home-visit-create", "home-visit-edit", "home-visit-delete",
+    "test-booking", "test-booking-list", "test-booking-create", "test-booking-edit", "test-booking-delete",
   ];
   const doctorPerms = await db
     .select({ id: permissions.id, name: permissions.name })
