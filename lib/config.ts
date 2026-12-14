@@ -286,3 +286,17 @@ export const EXPO_PUSH_ACCESS_TOKEN = process.env.EXPO_PUSH_ACCESS_TOKEN?.trim()
 /** Redelivery window for emergency alerts: a queued SOS notification must
  *  never fire hours later. Non-emergency sends keep the provider default. */
 export const NATIVE_PUSH_TTL_S = num(process.env.NATIVE_PUSH_TTL_S, 600);
+
+// ── Ola Maps routing proxy ───────────────────────────────────────────────
+// The mobile apps fetch turn-by-turn routes ONLY through this backend's
+// /api/route/v1/directions proxy (lib/routing/olamaps.ts maps the response
+// onto the OSRM shape they already parse) — devices never talk to Ola and
+// the key never leaves the server.
+export const OLAMAPS_API_KEY = process.env.OLAMAPS_API_KEY?.trim() || null;
+/** Origin header sent on every Ola call: Ola enforces the credential's
+ *  Allowed Domains against the request Origin, and a server call carries
+ *  none (403 "Domain  is not allowed."). Must match a domain whitelisted on
+ *  the Ola credential. */
+export const OLAMAPS_ALLOWED_ORIGIN =
+  process.env.OLAMAPS_ALLOWED_ORIGIN?.trim() || APP_URL;
+export const OLAMAPS_TIMEOUT_MS = num(process.env.OLAMAPS_TIMEOUT_MS, 5000);
