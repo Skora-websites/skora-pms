@@ -26,6 +26,7 @@ import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { SOS_LOCATION_PING_INTERVAL_S, SOS_REQUIRE_NATIVE_PLATFORM, type SosClientPlatform } from "@/lib/config";
 import { generateBillNumber } from "@/lib/utils";
 import { findNearbyOnDutyDoctors, haversineKm, maskPatient, resolveDoctorId, SOS_TTL_MIN } from "./geo";
+import { reverseGeocodeArea } from "@/lib/routing/olamaps";
 import { computeSosFare, getSosSettingsForClinic } from "./settings";
 import { estimateEtaMinutes } from "./eta";
 import { broadcastToMany, broadcastToPatient, announceSosToDoctors } from "./hub";
@@ -233,6 +234,25 @@ export async function triggerSos(
       patient: maskPatient(user.name),
     }
   );
+
+  // Reverse-geocode the patient's coordinates into a short area address so
+  // the doctor sees WHERE the emergency is on the offer card / alert screen
+  // ("0.9 km" alone is not an accept decision). Strictly AFTER the announce
+  // above — this must never delay the emergency fan-out; the doctors' 5s
+  // feed poll and the alert-screen status fetch pick it up a moment later.
+  // Best-effort: on failure the column stays NULL and the UI falls back to
+  // "patient's location".
+  try {
+    const area = await reverseGeocodeArea(lat, lng);
+    if (area) {
+      await db
+        .update(sosRequests)
+        .set({ areaAddress: area, updatedAt: new Date() })
+        .where(eq(sosRequests.id, requestId));
+    }
+  } catch {
+    /* address is a nice-to-have — never fail the trigger over it */
+  }
 
   void auditLog({
     userId: user.id,

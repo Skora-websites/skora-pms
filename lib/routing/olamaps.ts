@@ -174,3 +174,35 @@ export function mapOlaDirectionsToOsrm(raw: unknown): OsrmShaped | null {
   if (routes.length === 0) return null;
   return { code: "Ok", routes };
 }
+
+// ── Reverse geocode (SOS patient area) ─────────────────────────────────────
+// Turns the patient's trigger coordinates into a short human-readable area
+// address so the doctor's offer card + alert screen show WHERE the emergency
+// is before accepting. Best-effort: any failure returns null and the callers
+// fall back to "patient's location".
+
+export async function reverseGeocodeArea(lat: number, lng: number): Promise<string | null> {
+  const token = await getOlaAccessToken();
+  if (!token) return null;
+  try {
+    const res = await fetch(
+      `https://api.olamaps.io/places/v1/reverse-geocode?latlng=${lat},${lng}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(OLAMAPS_TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) return null;
+    const json = (await res.json()) as {
+      status?: unknown;
+      results?: Array<{ formatted_address?: unknown }>;
+    };
+    if (json.status !== "ok" || !Array.isArray(json.results) || json.results.length === 0) {
+      return null;
+    }
+    const addr = String(json.results[0]?.formatted_address ?? "").trim();
+    return addr ? addr.slice(0, 255) : null;
+  } catch {
+    return null;
+  }
+}

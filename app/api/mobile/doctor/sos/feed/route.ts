@@ -49,6 +49,7 @@ export async function GET() {
       complaint: sosRequests.complaint,
       patientName: users.name,
       createdAt: sosRequests.createdAt,
+      areaAddress: sosRequests.areaAddress,
       // Case-level state — only populated once this doctor accepted.
       caseDistanceKm: sosCases.distanceKm,
       etaMinutes: sosCases.etaMinutes,
@@ -92,6 +93,7 @@ export async function GET() {
       distanceKm: r.offerDistanceKm,
       complaint: r.complaint,
       patient: maskPatient(r.patientName),
+      area: r.areaAddress,
       createdAt: r.createdAt,
       payout: await payoutFor(r.offerClinicId ?? null, r.offerDistanceKm == null ? null : Number(r.offerDistanceKm)),
     });
@@ -107,6 +109,7 @@ export async function GET() {
       otpVerifiedAt: r.otpVerifiedAt,
       patient: maskPatient(r.patientName),
       complaint: r.complaint,
+      area: r.areaAddress,
     }));
 
   // Today's SOS earnings for this doctor — the sum of the bills the

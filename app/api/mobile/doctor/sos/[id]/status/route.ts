@@ -60,6 +60,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     id: req.id,
     status: d?.caseStatus ?? req.status,
     complaint: req.complaint,
+    areaAddress: req.areaAddress,
     createdAt: req.createdAt,
     patientLatitude: toNumberOrNull(req.latitude),
     patientLongitude: toNumberOrNull(req.longitude),

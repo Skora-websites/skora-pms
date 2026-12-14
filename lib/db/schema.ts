@@ -1876,6 +1876,9 @@ export const sosRequests = mysqlTable(
     latitude: decimal("latitude", { precision: 10, scale: 7 }).notNull(),
     longitude: decimal("longitude", { precision: 10, scale: 7 }).notNull(),
     radiusKm: int("radius_km").default(10),
+    /** Reverse-geocoded short area address (Ola Maps, best-effort at trigger
+     *  time, migration 0055) — the doctor's pre-accept "where is this". */
+    areaAddress: varchar("area_address", { length: 255 }),
     complaint: varchar("complaint", { length: 500 }),
     patientNotes: text("patient_notes"),
     acceptedBy: bigint("accepted_by", { mode: "number" }),
