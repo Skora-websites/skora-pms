@@ -17,7 +17,7 @@ import { findDuplicateBooking, duplicateBookingError } from "@/lib/db/duplicate-
 import { sendMail } from "@/lib/mail/send";
 import { notifyUser, wantsNotification } from "@/lib/notifications";
 import { audit } from "@/lib/security/audit-log";
-import { todayStr } from "@/lib/utils";
+import { istMinutesNow, todayStr } from "@/lib/utils";
 
 export type PatientBookingState = { error: string | null };
 
@@ -133,7 +133,7 @@ export async function createPatientAppointment(
   if (date < today) return { error: "Date cannot be in the past." };
   const tMin = parseTimeToMinutes(timeRaw);
   if (tMin === null) return { error: "Invalid time." };
-  if (date === today && tMin < now.getHours() * 60 + now.getMinutes()) {
+  if (date === today && tMin < istMinutesNow(now)) {
     return { error: "Appointment time must be in the future." };
   }
 
@@ -291,7 +291,7 @@ export async function cancelPatientAppointment(appointmentId: number): Promise<P
   const now = new Date();
   const today = todayStr(now);
   const tMin = parseTimeToMinutes(appt.time);
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
+  const nowMinutes = istMinutesNow(now);
   if (appt.date < today || (appt.date === today && tMin !== null && tMin <= nowMinutes)) {
     return { error: "Past appointments cannot be cancelled." };
   }
@@ -365,7 +365,7 @@ export async function reschedulePatientAppointment(
   const tMin = parseTimeToMinutes(timeRaw);
   if (tMin === null) return { error: "Invalid time." };
   if (date < today) return { error: "Appointment date must be today or later." };
-  if (date === today && tMin <= now.getHours() * 60 + now.getMinutes()) {
+  if (date === today && tMin <= istMinutesNow(now)) {
     return { error: "Appointment time must be in the future." };
   }
 

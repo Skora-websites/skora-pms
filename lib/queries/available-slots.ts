@@ -2,6 +2,7 @@ import { and, eq, inArray, ne } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { getHolidays, isHolidayOn } from "@/lib/integrations/public-apis";
 import { HOLIDAY_STATE_DEFAULT, PUBLIC_API_HOLIDAY_ENABLED } from "@/lib/config";
+import { istMinutesNow, todayStr } from "@/lib/utils";
 
 export type AvailableSlots = {
   /** Free 30-minute slots, chronologically sorted ("9:00 AM" … "5:00 PM"). */
@@ -240,9 +241,11 @@ export async function getAvailableSlots(doctorId: number, date: string, clinicId
   const schedules = ctx.schedules;
 
   const booked = new Set(ctx.booked);
-  const isToday = date === new Date().toLocaleDateString("en-CA");
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  // "Today" and "now" are IST calendar facts (appointment dates are IST
+  // dates; the host clock is UTC) — the host-clock version of this check
+  // mis-filtered past slots by 5.5 h.
+  const isToday = date === todayStr();
+  const nowMin = istMinutesNow();
 
   if (schedules.length === 0 && weekdayOf(date) === 0) {
     return { slots: [], message: "Doctor is not available on Sunday.", holiday };
@@ -279,9 +282,8 @@ export async function getSlotBoard(doctorId: number, date: string, clinicId?: nu
   }
 
   const booked = new Set(ctx.booked);
-  const isToday = date === new Date().toLocaleDateString("en-CA");
-  const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const isToday = date === todayStr();
+  const nowMin = istMinutesNow();
 
   const slots = candidatesFor(date, schedules)
     .sort((a, b) => (parseTimeToMinutes(a) ?? 0) - (parseTimeToMinutes(b) ?? 0))

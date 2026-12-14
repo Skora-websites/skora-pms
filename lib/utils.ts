@@ -69,6 +69,20 @@ export function todayStr(d: Date = new Date()): string {
   }).format(d);
 }
 
+/** Current time-of-day in the display timezone as minutes since midnight —
+ *  the "now" every slot/past-time comparison must use, never the host
+ *  clock (UTC), which runs 5.5 h behind IST on the deployed server. */
+export function istMinutesNow(d: Date = new Date()): number {
+  const hm = new Intl.DateTimeFormat("en-GB", {
+    timeZone: DISPLAY_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(d);
+  const [h, m] = hm.split(":").map(Number);
+  return h * 60 + m;
+}
+
 /** Format a number as Indian Rupees. */
 export function formatINR(value: number | string | null | undefined) {
   const n = Number(value ?? 0);
