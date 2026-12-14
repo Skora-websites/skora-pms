@@ -115,8 +115,13 @@ export const RATE_LIMIT = {
    * not — a valid token could hammer `available-slots`, `doctors` or `records`
    * and only the database would stop it. Keyed on the resolved USER id rather
    * than the IP, since mobile clients share NAT.
+   *
+   * Raised 300 → 600: the phone's pollers plus a heavy tapping session, sharing
+   * the same per-user bucket as API probes, tripped 429s on ordinary screens
+   * ("Too many requests" banner on My Patients). 600/min per user still bounds
+   * abuse (10 req/s) while leaving real clients headroom.
    */
-  mobileApi: num(process.env.RATE_LIMIT_MOBILE_API, 300),
+  mobileApi: num(process.env.RATE_LIMIT_MOBILE_API, 600),
   mobileApiWindowMs: num(process.env.RATE_LIMIT_MOBILE_API_WINDOW_MINUTES, 1) * 60_000,
   /** Signup OTP verification attempts per email per 10-minute OTP window. */
   otpVerify: num(process.env.RATE_LIMIT_OTP_VERIFY, 10),
@@ -125,7 +130,7 @@ export const RATE_LIMIT = {
   /** Unauthenticated vendor lab-report uploads per client IP per hour (audit V5). */
   vendorUploadIp: num(process.env.RATE_LIMIT_VENDOR_UPLOAD_IP, 20),
   /** Guard-level per-user API budget (audit V12) — requests per minute per resolved user. */
-  apiGuard: num(process.env.RATE_LIMIT_API_GUARD, 300),
+  apiGuard: num(process.env.RATE_LIMIT_API_GUARD, 600),
   apiGuardWindowMs: num(process.env.RATE_LIMIT_API_GUARD_WINDOW_MINUTES, 1) * 60_000,
   /** Demo requests per email per hour. */
   demo: num(process.env.RATE_LIMIT_DEMO, 5),
