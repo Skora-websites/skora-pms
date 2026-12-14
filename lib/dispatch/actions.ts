@@ -190,6 +190,10 @@ export async function triggerSos(
       sourceDeviceId,
       complaint: parsed.data.complaint || null,
       patientNotes: parsed.data.notes || null,
+      // JS clock (UTC wall), matching every cutoff comparison — the DB
+      // session clock runs 5.5 h ahead, which silently disabled the TTL
+      // expiry comparisons against defaulted created_at.
+      createdAt: new Date(),
     })
     .$returningId();
   const requestId = Number(req.id);
@@ -312,6 +316,11 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
     patientSymptoms: req.complaint ?? null,
     notes: req.patientNotes ?? null,
     status: "open",
+    // Stamp the clock in JS, not the DB default: mysql2 writes JS Dates as
+    // UTC wall-clock while the DB session clock (CURRENT_TIMESTAMP) runs at
+    // local IST — a defaulted accepted_at lands ~5.5 h in the future and the
+    // unresponsive-claim release window never opens.
+    acceptedAt: new Date(),
   });
 
   // ── Arrival identity + fare basis ──
