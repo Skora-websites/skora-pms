@@ -75,6 +75,9 @@ export function formatINR(value: number | string | null | undefined) {
   }).format(n);
 }
 
+/** All timestamps are stored UTC; every UI renders them in Kolkata time. */
+export const DISPLAY_TIME_ZONE = "Asia/Kolkata";
+
 export function formatDate(d: Date | string | null | undefined) {
   if (!d) return "—";
   const date = typeof d === "string" ? new Date(d) : d;
@@ -82,6 +85,7 @@ export function formatDate(d: Date | string | null | undefined) {
     day: "numeric",
     month: "short",
     year: "numeric",
+    timeZone: DISPLAY_TIME_ZONE,
   });
 }
 
@@ -94,6 +98,8 @@ export function formatDateTime(d: Date | string | null | undefined) {
     year: "numeric",
     hour: "numeric",
     minute: "2-digit",
+    hour12: true,
+    timeZone: DISPLAY_TIME_ZONE,
   });
 }
 

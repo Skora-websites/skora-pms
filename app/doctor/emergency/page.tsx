@@ -38,9 +38,11 @@ export default async function DoctorEmergencyPage() {
                   <p className="text-sm font-semibold text-slate-800">{h.patientName}</p>
                   <p className="text-xs text-slate-500">
                     {h.acceptedAt
-                      ? new Date(h.acceptedAt).toLocaleString(undefined, {
+                      ? new Date(h.acceptedAt).toLocaleString("en-IN", {
                           dateStyle: "medium",
                           timeStyle: "short",
+                          hour12: true,
+                          timeZone: "Asia/Kolkata",
                         })
                       : "—"}
                     {h.complaint ? ` · ${h.complaint}` : ""}

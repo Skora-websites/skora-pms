@@ -381,7 +381,7 @@ export function SosDispatchButton({
     const msg = {
       text: newMessageText.trim(),
       sender: "patient" as const,
-      time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      time: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }),
     };
     setMessages((prev) => [...prev, msg]);
     setNewMessageText("");
@@ -500,9 +500,11 @@ export function SosDispatchButton({
                       <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
                         <Clock className="h-3 w-3" />
                         {h.createdAt
-                          ? new Date(h.createdAt).toLocaleString(undefined, {
+                          ? new Date(h.createdAt).toLocaleString("en-IN", {
                               dateStyle: "medium",
                               timeStyle: "short",
+                              hour12: true,
+                              timeZone: "Asia/Kolkata",
                             })
                           : "—"}
                         {h.distanceKm && <span>· {h.distanceKm} km trip</span>}
@@ -792,7 +794,7 @@ export function SosDispatchButton({
                       <p className="text-[11px] text-slate-400">Pickup Location · Alert Dispatched</p>
                     </div>
                     <span className="text-[11px] font-semibold text-slate-500">
-                      {status.createdAt ? new Date(status.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Active"}
+                      {status.createdAt ? new Date(status.createdAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }) : "Active"}
                     </span>
                   </div>
 
@@ -904,7 +906,7 @@ export function SosDispatchButton({
                         {
                           text: chip,
                           sender: "patient",
-                          time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                          time: new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" }),
                         },
                       ]);
                     }}
