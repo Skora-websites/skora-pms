@@ -201,7 +201,12 @@ export async function reverseGeocodeArea(lat: number, lng: number): Promise<stri
       return null;
     }
     const addr = String(json.results[0]?.formatted_address ?? "").trim();
-    return addr ? addr.slice(0, 255) : null;
+    if (!addr) return null;
+    // Full Ola formatted addresses run 6-8 segments ("…, Greater Noida, …, Uttar
+    // Pradesh, 201009, India") — far too long for the alert title. Keep the
+    // first three segments: landmark, road, locality.
+    const short = addr.split(",").slice(0, 3).join(",").trim();
+    return (short || addr).slice(0, 255);
   } catch {
     return null;
   }
