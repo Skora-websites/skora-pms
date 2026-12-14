@@ -37,6 +37,10 @@ export async function GET() {
   return apiOk({
     greetingName: user.name,
     isPracticeWide,
+    // The stored duty flag, so the app's toggle reflects the server state on
+    // remount instead of resetting to OFFLINE while dispatch still sees the
+    // doctor as on duty.
+    onDuty: user.onDuty ?? false,
     todaysAppointments: todays,
     recentAppointments: recent,
     stats,
