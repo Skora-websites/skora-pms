@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { requireApiRole } from "@/lib/auth/guard";
 import { OLAMAPS_API_KEY, OLAMAPS_ALLOWED_ORIGIN, OLAMAPS_TIMEOUT_MS } from "@/lib/config";
-import { mapOlaDirectionsToOsrm } from "@/lib/routing/olamaps";
+import { getOlaAccessToken, mapOlaDirectionsToOsrm, olaAuthMode } from "@/lib/routing/olamaps";
 
 export const runtime = "nodejs";
 
@@ -49,26 +49,52 @@ export async function GET(request: Request) {
     return NextResponse.json({ message: "Invalid coordinates." }, { status: 400 });
   }
 
-  const upstream =
+  const buildUrl = (withApiKey: boolean) =>
     `https://api.olamaps.io/routing/v1/directions` +
     `?origin=${encodeURIComponent(origin)}` +
     `&destination=${encodeURIComponent(destination)}` +
-    `&api_key=${encodeURIComponent(OLAMAPS_API_KEY)}`;
+    (withApiKey ? `&api_key=${encodeURIComponent(OLAMAPS_API_KEY ?? "")}` : "");
 
-  let raw: unknown;
-  try {
-    const res = await fetch(upstream, {
+  const authMode = olaAuthMode();
+  if (authMode === "none") {
+    return NextResponse.json(
+      { message: "Routing is not configured on this server." },
+      { status: 503 },
+    );
+  }
+
+  const callUpstream = async (): Promise<Response> => {
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+      "X-Request-Id": randomUUID(),
+      // Ola's Allowed-Domains check reads the Origin header; a server call
+      // has none, so the deployment's own origin is sent explicitly.
+      Origin: OLAMAPS_ALLOWED_ORIGIN,
+    };
+    let url = buildUrl(false);
+    if (authMode === "oauth") {
+      const token = await getOlaAccessToken();
+      if (!token) throw new Error("token");
+      headers.Authorization = `Bearer ${token}`;
+    } else {
+      url = buildUrl(true);
+    }
+    return fetch(url, {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Request-Id": randomUUID(),
-        // Ola's Allowed-Domains check reads the Origin header; a server call
-        // has none, so the deployment's own origin is sent explicitly.
-        Origin: OLAMAPS_ALLOWED_ORIGIN,
-      },
+      headers,
       signal: AbortSignal.timeout(OLAMAPS_TIMEOUT_MS),
       redirect: "error",
     });
+  };
+
+  let raw: unknown;
+  try {
+    let res = await callUpstream();
+    // An expired/invalidated token surfaces as 401 — force-refresh once and retry.
+    if (res.status === 401 && authMode === "oauth") {
+      await getOlaAccessToken(true);
+      res = await callUpstream();
+    }
     if (!res.ok) {
       const detail = res.status === 429 ? "Routing provider rate limit reached." : `Routing provider error (${res.status}).`;
       return NextResponse.json({ message: detail }, { status: res.status === 429 ? 429 : 502 });

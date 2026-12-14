@@ -293,6 +293,11 @@ export const NATIVE_PUSH_TTL_S = num(process.env.NATIVE_PUSH_TTL_S, 600);
 // onto the OSRM shape they already parse) — devices never talk to Ola and
 // the key never leaves the server.
 export const OLAMAPS_API_KEY = process.env.OLAMAPS_API_KEY?.trim() || null;
+/** OAuth 2.0 client credentials (Krutrim Cloud → Ola Maps → Maps Credentials).
+ *  Preferred over the API key: tokens are short-lived and refreshed server-
+ *  side, so no long-lived credential sits in config. */
+export const OLAMAPS_CLIENT_ID = process.env.OLAMAPS_CLIENT_ID?.trim() || null;
+export const OLAMAPS_CLIENT_SECRET = process.env.OLAMAPS_CLIENT_SECRET?.trim() || null;
 /** Origin header sent on every Ola call: Ola enforces the credential's
  *  Allowed Domains against the request Origin, and a server call carries
  *  none (403 "Domain  is not allowed."). Must match a domain whitelisted on

@@ -29,6 +29,49 @@
  * the same defensive rule the mobile decoder applies.
  */
 
+import { OLAMAPS_API_KEY, OLAMAPS_CLIENT_ID, OLAMAPS_CLIENT_SECRET, OLAMAPS_TIMEOUT_MS } from "@/lib/config";
+
+// ── Auth: OAuth 2.0 client credentials with a cached token ───────────────
+// Ola's token endpoint returns an access_token with NO expires_in — cache
+// conservatively (30 min) and force-refresh once on a 401 from the API.
+const TOKEN_TTL_MS = 30 * 60_000;
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+/**
+ * A valid Ola access token, or null when no OAuth credentials are configured.
+ * `force` bypasses (and rewrites) the cache — used for the 401 retry.
+ */
+export async function getOlaAccessToken(force = false): Promise<string | null> {
+  const clientId = OLAMAPS_CLIENT_ID;
+  const clientSecret = OLAMAPS_CLIENT_SECRET;
+  if (!clientId || !clientSecret) return null;
+  if (!force && cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
+  const body = new URLSearchParams({
+    grant_type: "client_credentials",
+    scope: "openid",
+    client_id: clientId,
+    client_secret: clientSecret,
+  });
+  const res = await fetch("https://api.olamaps.io/auth/v1/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    signal: AbortSignal.timeout(OLAMAPS_TIMEOUT_MS),
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { access_token?: unknown };
+  if (typeof json.access_token !== "string" || !json.access_token) return null;
+  cachedToken = { value: json.access_token, expiresAt: Date.now() + TOKEN_TTL_MS };
+  return cachedToken.value;
+}
+
+/** Which auth mode the handler should use, given what is configured. */
+export function olaAuthMode(): "oauth" | "api-key" | "none" {
+  if (OLAMAPS_CLIENT_ID && OLAMAPS_CLIENT_SECRET) return "oauth";
+  if (OLAMAPS_API_KEY) return "api-key";
+  return "none";
+}
+
 export type OsrmStep = {
   maneuver: {
     type: string;
