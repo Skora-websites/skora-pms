@@ -52,17 +52,21 @@ export function firstName(fullName: string | null | undefined): string {
 /**
  * Local server date as YYYY-MM-DD.
  *
- * The app is used by Indian clinics (server runs IST, UTC+05:30). Using
- * `toISOString().slice(0,10)` (UTC) makes "today" wrong for 5.5 hours every
- * day (00:00–05:30 IST): bookings, KPI "today" counts, bill dates and
- * patient-facing records would be dated yesterday. This helper is the single
+ * The app is used by Indian clinics. Appointment dates are IST calendar
+ * dates, but the deployed server's OS clock is UTC — using the host's local
+ * components (or `toISOString().slice(0,10)`) makes "today" wrong for 5.5
+ * hours every day (00:00–05:30 IST): the doctor's "Today's Scheduled Clinic
+ * Queue" goes empty every evening, KPI "today" counts and bill dates slip a
+ * day. This helper formats in the display timezone (IST) and is the single
  * source of truth for server-side date-of-day.
  */
 export function todayStr(d: Date = new Date()): string {
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: DISPLAY_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
 }
 
 /** Format a number as Indian Rupees. */
