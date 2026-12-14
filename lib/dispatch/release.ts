@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sosCases, sosOffers, sosRequests } from "@/lib/db/schema";
 import { notifyUser } from "@/lib/notifications";
@@ -49,6 +49,11 @@ export async function releaseUnresponsiveClaim(requestId: number): Promise<boole
         eq(sosRequests.id, requestId),
         eq(sosRequests.status, "accepted"),
         eq(sosCases.status, "open"),
+        // A verified identity check means the doctor is physically with the
+        // patient — the consultation has begun. Silence (dead phone, no GPS)
+        // must not cancel an in-progress visit and re-broadcast the
+        // emergency; only an explicit complete/cancel ends it.
+        isNull(sosCases.otpVerifiedAt),
         sql`GREATEST(${sosCases.acceptedAt}, COALESCE(${sosCases.doctorLastSeenAt}, ${sosCases.acceptedAt})) < ${staleCutoffSql()}`,
       ),
     )
