@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
-import { and, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import {
@@ -415,20 +415,54 @@ export async function declineSos(requestId: number): Promise<SosActionResult> {
   return { error: null };
 }
 
-/** Patient cancels their own pending request (owner-only). */
+/**
+ * Patient cancels their own request (owner-only) — before OR after a doctor
+ * has claimed it. A claimed (doctor en route) request also ends the open
+ * sos_cases row so the doctor's app stops streaming GPS; no bill is generated
+ * for a cancelled case (billing only happens on completion).
+ */
 export async function cancelSos(requestId: number): Promise<SosActionResult> {
   const user = await requirePatient();
-  await db
+  // Who had claimed it, so the en-route doctor can be told directly.
+  const [req] = await db
+    .select({ acceptedBy: sosRequests.acceptedBy, status: sosRequests.status })
+    .from(sosRequests)
+    .where(and(eq(sosRequests.id, requestId), eq(sosRequests.patientId, user.id)))
+    .limit(1);
+  if (!req) return { error: "Emergency request not found." };
+
+  const claimed = await db
     .update(sosRequests)
     .set({ status: "cancelled", cancelledAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(sosRequests.id, requestId), eq(sosRequests.patientId, user.id), eq(sosRequests.status, "pending")));
+    .where(and(eq(sosRequests.id, requestId), eq(sosRequests.patientId, user.id), inArray(sosRequests.status, ["pending", "accepted"])));
+  // Only pending/accepted requests are cancellable — completed/expired ones
+  // are terminal and the caller must not be told the cancel succeeded.
+  if (claimed[0].affectedRows !== 1) {
+    return { error: "This request can no longer be cancelled." };
+  }
+
+  // End the claiming doctor's open case, if one existed.
+  await db
+    .update(sosCases)
+    .set({ status: "cancelled", updatedAt: new Date() })
+    .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.status, "open")));
+
   const offers = await db
     .select({ doctorId: sosOffers.doctorId })
     .from(sosOffers)
     .where(eq(sosOffers.sosRequestId, requestId));
   broadcastToMany(offers.map((o) => o.doctorId), { type: "sos:cancelled", requestId });
+  if (req.acceptedBy) {
+    void notifyUser({
+      userId: req.acceptedBy,
+      title: "Emergency request cancelled",
+      message: "The patient cancelled this emergency request. You are released from the case.",
+      type: "warning",
+      link: "/doctor/emergency",
+    });
+  }
   broadcastToPatient(user.id, { type: "sos:status", requestId, status: "cancelled" });
-  void auditLog({ userId: user.id, action: "sos_cancelled", metadata: { requestId } });
+  void auditLog({ userId: user.id, action: "sos_cancelled", metadata: { requestId, wasAccepted: req.acceptedBy != null } });
   revalidatePath("/patient/emergency");
   return { error: null };
 }
