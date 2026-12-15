@@ -179,7 +179,7 @@ export type AvailableDoctor = {
   clinicName: string | null;
   clinicAddress: string | null;
   consultationFee: string | null;
-  ratingAvg?: number;
+  ratingAvg?: number | null;
   reviewCount?: number;
   clinics?: Array<{
     id: number;
@@ -378,21 +378,25 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
     const clinic = clinics[0];
     const ratingStats = ratingsByDoctor.get(d.id);
     const reviewCount = ratingStats ? ratingStats.count : 0;
-    const ratingAvg = ratingStats && ratingStats.count > 0 ? Number((ratingStats.total / ratingStats.count).toFixed(1)) : 5.0;
+    // No reviews = no rating. Never fabricate a default 5.0.
+    const ratingAvg = ratingStats && ratingStats.count > 0 ? Number((ratingStats.total / ratingStats.count).toFixed(1)) : null;
 
     available.push({
       id: d.id,
       name: d.name,
-      qualification: d.qualification || "General Healthcare Specialist",
+      // No fabricated fallbacks: the web and mobile consumers are all
+      // null-safe, and a missing rating/fee/clinic must show as missing —
+      // not as a made-up 5.0 stars, ₹500 or "SkoraCare Medical Center".
+      qualification: d.qualification,
       specialization: d.specialization,
       registrationNumber: d.registrationNumber,
       salutation: d.salutation,
       profilePhotoPath: d.profilePhotoPath,
       city: d.city,
       state: d.state,
-      clinicName: clinic?.clinicName ?? "SkoraCare Medical Center",
-      clinicAddress: clinic?.address ?? (d.city ? `${d.city}` : "Online & In-Clinic"),
-      consultationFee: clinic?.consultationFee ?? "500.00",
+      clinicName: clinic?.clinicName ?? null,
+      clinicAddress: clinic?.address ?? null,
+      consultationFee: clinic?.consultationFee ?? null,
       ratingAvg,
       reviewCount,
       clinics: clinics.map((c) => ({
