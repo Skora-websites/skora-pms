@@ -12,7 +12,7 @@ export type ClinicExpenseItem = {
   amount: number;
   date: string;
   categoryName: string;
-  paymentMethod: string;
+  paymentMethod: string | null;
   description: string | null;
   referenceNumber: string | null;
   createdBy: string;
@@ -98,16 +98,19 @@ export async function GET(_req: NextRequest) {
       totalToday += amt;
     }
 
+    // Unknown or missing category reads as "Uncategorised" — labelling it
+    // "General Expense" fabricated a classification the record never had.
     const categoryName = tx.expenseTypeId
-      ? categoryMap.get(tx.expenseTypeId) ?? "General Expense"
-      : "General Expense";
+      ? categoryMap.get(tx.expenseTypeId) ?? "Uncategorised"
+      : "Uncategorised";
 
     return {
       id: tx.id,
       amount: amt,
       date: txDate,
       categoryName,
-      paymentMethod: tx.paymentMethod ?? "cash",
+      // No recorded method renders as none — never as a made-up "cash".
+      paymentMethod: tx.paymentMethod ?? null,
       description: tx.description ?? null,
       referenceNumber: tx.referenceNumber ?? null,
       createdBy: tx.createdBy,
@@ -163,7 +166,16 @@ export async function POST(req: NextRequest) {
   }
 
   const categoryName = String(body?.categoryName ?? "General Expense").trim();
-  const paymentMethod = String(body?.paymentMethod ?? "cash").toLowerCase();
+  // A payment method must be stated — defaulting an unspecified one to
+  // "cash" recorded a payment fact that never happened.
+  const paymentMethodRaw = body?.paymentMethod;
+  if (typeof paymentMethodRaw !== "string" || !paymentMethodRaw.trim()) {
+    return apiError("paymentMethod is required (upi, cash, card, netbanking, credit, vendor).", 400);
+  }
+  const paymentMethod = paymentMethodRaw.trim().toLowerCase();
+  if (!["upi", "cash", "card", "netbanking", "credit", "vendor"].includes(paymentMethod)) {
+    return apiError("paymentMethod must be one of: upi, cash, card, netbanking, credit, vendor.", 400);
+  }
   const description = String(body?.description ?? "").trim();
   const referenceNumber = body?.referenceNumber
     ? String(body.referenceNumber).trim()
