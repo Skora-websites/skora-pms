@@ -170,6 +170,7 @@ export type AvailableDoctor = {
   id: number;
   name: string;
   qualification: string | null;
+  specialization: string | null;
   registrationNumber: string | null;
   salutation: string | null;
   profilePhotoPath: string | null;
@@ -197,6 +198,7 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
       id: users.id,
       name: users.name,
       qualification: users.qualification,
+      specialization: users.specialization,
       registrationNumber: users.registrationNumber,
       salutation: users.salutation,
       profilePhotoPath: users.profilePhotoPath,
@@ -260,6 +262,7 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
         id: users.id,
         name: users.name,
         qualification: users.qualification,
+        specialization: users.specialization,
         registrationNumber: users.registrationNumber,
         salutation: users.salutation,
         profilePhotoPath: users.profilePhotoPath,
@@ -381,6 +384,7 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
       id: d.id,
       name: d.name,
       qualification: d.qualification || "General Healthcare Specialist",
+      specialization: d.specialization,
       registrationNumber: d.registrationNumber,
       salutation: d.salutation,
       profilePhotoPath: d.profilePhotoPath,
