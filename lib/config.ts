@@ -248,6 +248,29 @@ export const SOS_LOCATION_PING_INTERVAL_S = num(process.env.SOS_LOCATION_PING_IN
  * request.
  */
 export const SOS_REQUIRE_NATIVE_PLATFORM = process.env.SOS_REQUIRE_NATIVE_PLATFORM === "1";
+
+/**
+ * Device-trust policy mode (specs/device-trust; design D6) — the explicit,
+ * environment-configured answer for installs that cannot attest:
+ *   off   — the trust layer makes no refusal decisions (legacy behavior).
+ *   audit — unattested devices operate fully; downgrades are logged and
+ *           visible on the device record. THE DEFAULT: a sideloaded APK or
+ *           alternative-distribution install is never locked out of
+ *           emergency care by distribution channel alone.
+ *   strict — trust-elevated operations refuse unattested devices.
+ * Trust-elevated operations start as the SOS trigger; extending the set is
+ * an explicit operator choice.
+ */
+export const DEVICE_TRUST_MODE = ((): "off" | "audit" | "strict" => {
+  const raw = process.env.DEVICE_TRUST_MODE?.trim().toLowerCase();
+  return raw === "strict" || raw === "off" ? raw : "audit";
+})();
+
+/** Platform attestation verification switches (design D5) — OFF until the
+ * deployment provisions the service credentials; a missing switch means the
+ * compatibility policy applies, never a hard failure. */
+export const DEVICE_ATTEST_PLAY = process.env.DEVICE_ATTEST_PLAY === "1";
+export const DEVICE_ATTEST_APPLE = process.env.DEVICE_ATTEST_APPLE === "1";
 /** The only client platforms the SOS API accepts. */
 export const SOS_CLIENT_PLATFORMS = ["ios", "android"] as const;
 export type SosClientPlatform = (typeof SOS_CLIENT_PLATFORMS)[number];

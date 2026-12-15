@@ -354,6 +354,40 @@ export type PracticeBillingOverviewResponse = {
   patients: Record<string, unknown>[];
 };
 
+// ── Session management (specs/session-lifecycle) ──────────────────────
+
+/** One row of the account's active-session list. */
+export type AccountSession = {
+  id: string;
+  isCurrent: boolean;
+  deviceLabel: string;
+  platform: string | null;
+  ipAddress: string | null;
+  lastActivity: number;
+  issuedAt: number | null;
+};
+
+/** GET /api/mobile/session/sessions → `{ data }`. */
+export type AccountSessionsResponse = {
+  currentSessionId: string | null;
+  sessions: AccountSession[];
+};
+
+/** DELETE /api/mobile/session/sessions/{id} → `{ data }`. */
+export type SessionRevokeResponse = { revoked: true; sessionId: string };
+
+/** Server-validated device trust level (specs/device-trust): derived from
+ * the registered record's SERVER-VERIFIED attestation state, never from a
+ * client header. */
+export type DeviceTrustLevel = "attested" | "registered" | "unregistered";
+
+/** POST /api/mobile/devices/register → `{ data }`. */
+export type DeviceRegistrationResponse = {
+  registered: true;
+  deviceId: string;
+  attestationState: "none" | "play_integrity" | "app_attest";
+};
+
 // ── Sync ───────────────────────────────────────────────────────────────
 
 /** `GET /api/v1/:entity/changes?since=<ISO>` — incremental pull. */

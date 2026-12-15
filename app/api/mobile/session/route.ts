@@ -15,6 +15,7 @@ import { audit } from "@/lib/security/audit-log";
 import { loginSchema } from "@/lib/validation";
 import { withApi, ApiError } from "@/app/api/mobile/_helpers";
 import { parseBody } from "@/lib/api/validate";
+import { registerDevice, sanitizeDeviceId } from "@/lib/auth/device-trust";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -136,6 +137,24 @@ export const POST = withApi(async (request: Request) => {
   authRateLimit.loginReset(email);
   authRateLimit.loginIpReset(clientIp);
   await audit.login(user.id, { email, role: user.role });
+
+  // Opportunistic device registration (specs/device-trust): a native client
+  // that sends its stable device identity gets it registered (idempotent)
+  // so later requests can be device-bound and attested. Header-only old
+  // builds simply skip this — registration is never a login requirement.
+  const headerDeviceId = sanitizeDeviceId(request.headers.get("x-device-id"));
+  const headerPlatform = request.headers.get("x-client-platform")?.trim().toLowerCase();
+  if (headerDeviceId && (headerPlatform === "ios" || headerPlatform === "android")) {
+    try {
+      await registerDevice({
+        userId: user.id,
+        deviceId: headerDeviceId,
+        platform: headerPlatform,
+      });
+    } catch {
+      // Registration must never block a login.
+    }
+  }
 
   // The service decides where a role lands; the app never parses this path
   // for anything but the initial navigation. Legacy shape — see above.

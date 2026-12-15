@@ -24,6 +24,8 @@ import { getClientIp } from "@/lib/security/ip";
 // ── Types ───────────────────────────────────────────────────────────
 
 export type AuditAction =
+  | "reauth_succeeded"
+  | "reauth_failed"
   | "login"
   | "login_failed"
   | "logout"

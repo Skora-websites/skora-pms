@@ -4,7 +4,14 @@ import { randomUUID } from "node:crypto";
 import { and, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
-import { SESSION_MAX_AGE_S, SESSION_IDLE_TIMEOUT_S, SESSION_ACTIVITY_REFRESH_S } from "@/lib/config";
+import {
+  SESSION_MAX_AGE_S,
+  SESSION_IDLE_TIMEOUT_S,
+  SESSION_ACTIVITY_REFRESH_S,
+  DEVICE_TRUST_MODE,
+} from "@/lib/config";
+import { deviceBindingAllows } from "@/lib/auth/device-trust";
+import { logger } from "@/lib/security/logger";
 
 export const SESSION_COOKIE = "skora_session";
 
@@ -14,6 +21,22 @@ export const SESSION_COOKIE = "skora_session";
  * expiry are both derived from it so they can never drift apart.
  */
 export const SESSION_MAX_AGE = SESSION_MAX_AGE_S;
+
+/** The session cookie's contract (specs/client-credential-security; change
+ * task 5.2): httpOnly (never readable from JS), Secure in production,
+ * SameSite=Lax, root path, maxAge bound to the session lifetime. ONE source
+ * of truth — setSessionCookie, rotateSession and setSessionToken all set
+ * from here, so a rotation can never silently diverge from the login
+ * cookie's attributes. */
+export function sessionCookieOptions() {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  };
+}
 
 /**
  * Minimum secret length. HS256 signs with the raw key, so anything below this
@@ -57,7 +80,7 @@ function getSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export async function signSessionToken(userId: number, jti = randomUUID()) {
+export async function signSessionToken(userId: number, jti: string = randomUUID()) {
   return new SignJWT({ userId, jti })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
@@ -71,7 +94,11 @@ export async function signSessionToken(userId: number, jti = randomUUID()) {
  * issuance (audit F-10) — previously the columns were never written, so
  * token-theft attribution was impossible.
  */
-export async function persistSession(userId: number, jti: string) {
+export async function persistSession(
+  userId: number,
+  jti: string,
+  device?: { deviceId: string; platform: string }
+) {
   const now = Math.floor(Date.now() / 1000);
   let ipAddress: string | null = null;
   let userAgent: string | null = null;
@@ -91,6 +118,14 @@ export async function persistSession(userId: number, jti: string) {
       userId,
       payload: "{}",
       lastActivity: now,
+      // Server-authoritative lifetime (specs/session-lifecycle): the DB row
+      // decides expiry — the JWT's own exp stays a coarse first filter only.
+      issuedAt: now,
+      absoluteExpiresAt: now + SESSION_MAX_AGE,
+      // Device binding when the client registered one (design D4); null for
+      // web sessions and old app builds — additive, never a login requirement.
+      deviceId: device?.deviceId ?? null,
+      platform: device?.platform ?? null,
       ipAddress,
       userAgent,
     });
@@ -138,6 +173,32 @@ export async function getCurrentJti(): Promise<string | null> {
 }
 
 /** Reads + verifies the session cookie and returns the userId (or null). */
+/**
+ * The row-level session decision (specs/session-lifecycle; change task 7.1)
+ * — PURE, so the read path's refusals are unit-testable without a request
+ * scope. Given the fetched row and the current time, decide whether the
+ * session still authorizes, and what maintenance it needs. The request-scoped
+ * wrapper (getSessionUserId) applies this and performs the revocation.
+ */
+export function sessionRowDecision(
+  row: { absoluteExpiresAt: number | string | null; lastActivity: number | string | null },
+  nowS: number
+): { valid: boolean; expiredAbsolute: boolean; expiredIdle: boolean } {
+  // Server-authoritative absolute expiry: the ROW decides, so a token copy
+  // cannot outlive it. A null bound (pre-0061 code path) falls back to the
+  // JWT exp — represented here as "no absolute refusal".
+  const absolute = Number(row.absoluteExpiresAt) || 0;
+  const expiredAbsolute = absolute > 0 && nowS > absolute;
+
+  // Idle timeout (audit F-10): a session unused past the window dies on its
+  // next use — no idle session rides the full absolute TTL. last_activity is
+  // unix SECONDS (int column).
+  const last = Number(row.lastActivity) || 0;
+  const expiredIdle = SESSION_IDLE_TIMEOUT_S > 0 && last > 0 && nowS - last > SESSION_IDLE_TIMEOUT_S;
+
+  return { valid: !expiredAbsolute && !expiredIdle, expiredAbsolute, expiredIdle };
+}
+
 export async function getSessionUserId(): Promise<number | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
@@ -151,24 +212,52 @@ export async function getSessionUserId(): Promise<number | null> {
     const jti = typeof payload.jti === "string" ? payload.jti : null;
     if (jti) {
       const [row] = await db
-        .select({ id: sessions.id, lastActivity: sessions.lastActivity })
+        .select({
+          id: sessions.id,
+          lastActivity: sessions.lastActivity,
+          absoluteExpiresAt: sessions.absoluteExpiresAt,
+          deviceId: sessions.deviceId,
+        })
         .from(sessions)
         .where(eq(sessions.id, jti));
       if (!row) return null; // session revoked
 
-      // Idle timeout (audit F-10): a session unused past the window dies on
-      // its next use — no idle session rides the full 30-day absolute TTL.
-      // last_activity is unix SECONDS (int column).
-      const last = Number(row.lastActivity) || 0;
       const nowS = Math.floor(Date.now() / 1000);
-      if (SESSION_IDLE_TIMEOUT_S > 0 && last > 0 && nowS - last > SESSION_IDLE_TIMEOUT_S) {
+
+      const decision = sessionRowDecision(row, nowS);
+      if (decision.expiredAbsolute || decision.expiredIdle) {
         void revokeSession(jti);
         return null;
+      }
+
+      // Device-bound session (specs/device-trust; design D4): a session
+      // created on a registered device stays valid only while presented from
+      // that device identity. strict refuses a mismatch; audit/off log the
+      // downgrade and allow — the compatibility policy, never a lockout.
+      if (row.deviceId) {
+        const h = await headers();
+        const presenting = h.get("x-device-id")?.trim() || null;
+        const binding = deviceBindingAllows(DEVICE_TRUST_MODE, row.deviceId, presenting);
+        if (!binding.allowed) {
+          logger.warn("lib/auth/session", "device-bound session presented from a different device", {
+            jti,
+            boundDevice: row.deviceId.slice(0, 8),
+            presentingDevice: presenting ? presenting.slice(0, 8) : null,
+          });
+          return null;
+        }
+        if (binding.downgraded) {
+          logger.warn("lib/auth/session", "bound session presented without its device (audit mode)", {
+            jti,
+            boundDevice: row.deviceId.slice(0, 8),
+          });
+        }
       }
 
       // Throttled activity refresh (audit F-10): last_activity was written
       // once at issuance and never again. Fire-and-forget + fail-open — a
       // transient DB error must never log a live user out.
+      const last = Number(row.lastActivity) || 0;
       if (nowS - last > SESSION_ACTIVITY_REFRESH_S) {
         void db
           .update(sessions)
@@ -183,18 +272,56 @@ export async function getSessionUserId(): Promise<number | null> {
   }
 }
 
-export async function setSessionCookie(userId: number) {
+export async function setSessionCookie(
+  userId: number,
+  device?: { deviceId: string; platform: string }
+) {
   const jti = randomUUID();
   const token = await signSessionToken(userId, jti);
-  await persistSession(userId, jti);
+  await persistSession(userId, jti, device);
   const cookieStore = await cookies();
-  cookieStore.set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
+  cookieStore.set(SESSION_COOKIE, token, sessionCookieOptions());
+  return jti;
+}
+
+/**
+ * Rotate the current session after a sensitive-operation reauthentication
+ * (specs/session-lifecycle; design D2/D9): a fresh session (new jti + row,
+ * device binding carried over) is issued and the superseded one is revoked
+ * in the same request, so the pre-rotation identifier stops authenticating
+ * the moment the new cookie is issued.
+ */
+export async function rotateSession(
+  userId: number,
+  currentJti: string,
+  device?: { deviceId: string; platform: string }
+): Promise<string> {
+  const newJti = await rotateSessionCore(userId, currentJti, device);
+  const token = await signSessionToken(userId, newJti);
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE, token, sessionCookieOptions());
+  return newJti;
+}
+
+/** The rotation core, without the cookie write (route handlers set the fresh
+ * cookie from the same response; tests drive the row semantics directly). */
+export async function rotateSessionCore(
+  userId: number,
+  currentJti: string,
+  device?: { deviceId: string; platform: string }
+): Promise<string> {
+  const newJti = randomUUID();
+  await persistSession(userId, newJti, device);
+  await revokeSession(currentJti);
+  return newJti;
+}
+
+/** The signed token for a session (reauthentication responses set the cookie
+ * directly so the native client can capture it off Set-Cookie). */
+export async function setSessionToken(userId: number, jti: string) {
+  const token = await signSessionToken(userId, jti);
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE, token, sessionCookieOptions());
 }
 
 export async function destroySession() {

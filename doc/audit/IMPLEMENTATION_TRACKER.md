@@ -82,3 +82,76 @@ Implemented: 2026-12-15/16. Repos touched: `skoracare_old` (backend/web) + `skor
 5. **SOS lifecycle smoke on staging**: not executed — no staging access from this session. The
    lifecycle is covered by the dispatch test suites; a manual smoke remains recommended before
    deploy.
+
+---
+
+# Implementation Tracker — implement-secure-authentication-and-device-trust
+
+Change: `implement-secure-authentication-and-device-trust` (OpenSpec, C:\skora-mobile\openspec)
+Implemented: 2026-12-16. Repos touched: `skoracare_old` (backend/web) + `skora-mobile` (mobile client).
+
+## Delivered
+
+### Backend (skoracare_old)
+- **Migration 0061** `drizzle/0061_session_lifecycle_device_trust.sql` — `sessions` gains
+  `issued_at`, `absolute_expires_at`, `device_id`, `platform`; new `device_registrations` table
+  (UNIQUE(user_id, device_id), `attestation_state` ENUM none/play_integrity/app_attest). Signed-BIGINT
+  FK column (users.id is SIGNED). Applied 61/61, re-runnable (INFORMATION_SCHEMA-guarded DDL).
+- **Session lifecycle** (`lib/auth/session.ts`): server-authoritative ABSOLUTE expiry enforced on the
+  row (a token copy cannot outlive it); `sessionRowDecision` pure decision drives the read path;
+  `rotateSession`(+Core) mints a fresh jti/row carrying the device binding and revokes the old in
+  the same request; `sessionCookieOptions()` is the single source for cookie attributes.
+- **Device trust layer** (`lib/auth/device-trust.ts`): `DEVICE_TRUST_MODE` off/audit/strict (DEFAULT
+  audit — never locks a sideloaded install out of emergency care), trust level derived ONLY from the
+  server-verified registration record (forged headers confer nothing), device-binding check on
+  session presentation (strict refuses, audit/off log-downgrade), `registerDevice` idempotent per
+  (user, device). SOS trigger gate rewritten to consult the layer (design D7).
+- **Platform attestation** (`lib/integrations/device-attestation.ts`): Play Integrity + App Attest
+  verifiers, env-gated OFF (`DEVICE_ATTEST_PLAY=1`/`DEVICE_ATTEST_APPLE=1`), Redis-cached fresh
+  verdicts (1h), missing credentials degrade to `none` — never a hard failure.
+- **New routes**: `GET/DELETE /api/mobile/session/sessions[/jti]` (account session list + user-scoped
+  IDOR-safe revocation), `POST /api/mobile/devices/register` (idempotent), `POST
+  /api/mobile/session/reauth` (password re-proof → session rotation, fresh cookie on the response).
+  Login route opportunistically registers a device that sends its identity.
+- **Contracts**: AccountSession, AccountSessionsResponse, SessionRevokeResponse,
+  DeviceRegistrationResponse, DeviceTrustLevel in `packages/api-contracts`, synced to mobile.
+
+### Mobile (skora-mobile)
+- **Device registration** (4.1): login sends X-Device-ID and best-effort registers the stable
+  per-install UUID; `src/api/sessions.ts` domain views.
+- **Sensitive-op step-up** (4.2): `src/sensitive-ops-core.ts` (dependency-free gate ordering:
+  biometric unlock → server reauth → rotated cookie persisted BEFORE proceeding) + RN binding;
+  SENSITIVE_OPERATIONS = ["password-change"].
+- **Safe logout** (4.3): best-effort server revoke, cookie + cached identity + per-account sync
+  cursors cleared; offline EMR queue and offline write queue deliberately survive (spec).
+- **Sessions screen** (4.4): `app/doctor/sessions.tsx` (list + revoke, current-device labeling) in
+  the doctor shell; web equivalent `SessionsPanel` on the doctor profile page.
+- **Offline EMR core** (6.2): `src/offline-emr-core.ts` dependency-free outbox semantics, unit-tested;
+  `src/offline-emr.ts` is the SecureStore+api binding.
+
+## Verification gates (final)
+
+| Gate | Result |
+| --- | --- |
+| Backend `npx tsc --noEmit` | PASS |
+| Backend `node scripts/run-tests.mjs` | 304 tests / 303 pass / 0 fail / 1 honest skip (baseline was 265) |
+| Backend `check:actions` | 151 exported actions in 43 files, all guarded |
+| Backend `check:api-inventory` | up to date (119 routes) |
+| Backend `db:migrate` | 61/61 applied, no pending |
+| Backend `check-db-schema` | all checks passed |
+| Backend eslint | 0 errors |
+| Mobile `npx tsc --noEmit` | PASS |
+| Mobile `npm test` (incl. contract audit) | 41 pass / 0 fail (baseline was 33) |
+| Mobile eslint | 0 errors |
+
+## Known limitations (reported, not hidden)
+
+1. **Manual device smoke not executed**: login → SOS trigger → logout on a real device build and the
+   account-switch hand-test (task 4.3 note) require hardware not available in this session.
+2. **Attestation verifiers OFF by default**: Play Integrity/App Attest need deployment credentials
+   (GOOGLE_APPLICATION_CREDENTIALS / APPLE_APP_ATTEST_VALIDATE_URL); until provisioned, devices stay
+   `none` and the audit-mode compatibility policy applies — by design.
+3. **Web profile page for receptionists/admins**: the SessionsPanel was added to the doctor profile
+   page; other shells reuse the same endpoints but no separate page was added.
+4. **Route-level integration tests**: unchanged limitation — route modules cannot import under the
+   runner; guard semantics pinned via source assertions + DB-backed tests + live-curl smoke.

@@ -23,7 +23,12 @@ import { createMaskedCall, maskPhone } from "@/lib/integrations/exotel";
 import { notifyUser } from "@/lib/notifications";
 import { sendNativePushToUser } from "@/lib/push/native";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
-import { SOS_LOCATION_PING_INTERVAL_S, SOS_REQUIRE_NATIVE_PLATFORM, type SosClientPlatform } from "@/lib/config";
+import {
+  SOS_LOCATION_PING_INTERVAL_S,
+  SOS_REQUIRE_NATIVE_PLATFORM,
+  type SosClientPlatform,
+} from "@/lib/config";
+import { evaluateDeviceTrust } from "@/lib/auth/device-trust";
 import { generateBillNumber } from "@/lib/utils";
 import { nowUtc } from "@/lib/utils/now";
 import { SosClaimLostError } from "./errors";
@@ -135,15 +140,21 @@ export async function triggerSos(
   const user = await requirePatient();
   // Invariant B: the emergency feature is mobile-app-only. The web UI gates
   // this behind the Capacitor bridge (components/emergency/app-only-notice),
-  // but a server action is directly POSTable, so the API layer enforces it
-  // too — strictly when SOS_REQUIRE_NATIVE_PLATFORM=1, and always by
-  // recording the platform on the row (DB CHECK allows only ios|android).
-  // Strict mode ALSO requires the X-Device-ID attestation header
-  // (remediation S1/S2): a platform string alone is trivially spoofable;
-  // the device id is what single-active-device binding and audit trail join
-  // on. Both must be present before a strict-mode trigger is accepted.
-  const sourcePlatform = await sosClientPlatform();
-  const sourceDeviceId = await sosDeviceId();
+  // but a server action is directly POSTable, so the API layer enforces it.
+  //
+  // Device trust (specs/device-trust; design D7): the decision now comes
+  // from the server-validated device record — a registered+attested device
+  // passes WITHOUT asserting any header; the X-Client-Platform/X-Device-ID
+  // headers are lookup keys and diagnostics, never the security decision.
+  // DEVICE_TRUST_MODE is the compatibility policy: `audit` (default) keeps
+  // unattested/sideloaded installs fully operational (downgrades logged),
+  // `strict` refuses them here, `off` behaves exactly as before.
+  const trust = await evaluateDeviceTrust(user.id);
+  if (!trust.trustElevated) {
+    return { error: "Emergency SOS requires the verified SkoraCare mobile app." };
+  }
+  const sourcePlatform = trust.headerPlatform ?? (trust.registration?.platform as SosClientPlatform | undefined) ?? null;
+  const sourceDeviceId = trust.headerDeviceId ?? trust.registration?.deviceId ?? null;
   if (SOS_REQUIRE_NATIVE_PLATFORM && (!sourcePlatform || !sourceDeviceId)) {
     return { error: "Emergency SOS is only available in the SkoraCare mobile app." };
   }

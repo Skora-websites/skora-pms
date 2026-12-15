@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/guard";
 import { PageHeader } from "@/components/ui/dashboard-ui";
 import { formatDate } from "@/lib/utils";
 import { ProfileForm } from "./profile-form";
+import { SessionsPanel } from "./sessions-panel";
 import { PhotoUpload } from "./photo-upload";
 import { SignatureUpload } from "./signature-upload";
 
@@ -43,6 +44,10 @@ export default async function ProfilePage() {
 
       <div className="mt-6">
         <ProfileForm user={{ name: user.name, phone: user.phone, specialization: user.specialization }} />
+      </div>
+
+      <div className="mt-6">
+        <SessionsPanel />
       </div>
 
       <div className="mt-6">

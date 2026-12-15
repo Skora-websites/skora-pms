@@ -130,9 +130,43 @@ export const sessions = mysqlTable(
     userAgent: text("user_agent"),
     payload: longtext("payload").notNull(),
     lastActivity: int("last_activity").notNull(),
+    /** Server-authoritative lifetime (specs/session-lifecycle; design D1):
+     * unix seconds — the DB decides expiry, not the token's own claims. */
+    issuedAt: int("issued_at"),
+    absoluteExpiresAt: int("absolute_expires_at"),
+    /** Device binding recorded when the session was established from a
+     * registered device (design D4); null for web sessions and old builds. */
+    deviceId: varchar("device_id", { length: 128 }),
+    platform: varchar("platform", { length: 16 }),
   },
   (t) => [index("sessions_user_id_index").on(t.userId), index("sessions_last_activity_index").on(t.lastActivity)]
 );
+
+export const deviceRegistrations = mysqlTable(
+  "device_registrations",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    userId: bigint("user_id", { mode: "number" }).notNull(),
+    /** Client-generated stable device identity, SecureStore-persisted. */
+    deviceId: varchar("device_id", { length: 128 }).notNull(),
+    platform: varchar("platform", { length: 16 }).notNull(),
+    label: varchar("label", { length: 255 }),
+    /** Server-verified attestation state (design D5) — never client-asserted. */
+    attestationState: mysqlEnum("attestation_state", ["none", "play_integrity", "app_attest"])
+      .notNull()
+      .default("none"),
+    attestationVerifiedAt: datetime("attestation_verified_at", { fsp: 3 }),
+    lastSeenAt: datetime("last_seen_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (t) => [
+    uniqueIndex("device_registrations_user_device_unique").on(t.userId, t.deviceId),
+    index("device_registrations_user_id_idx").on(t.userId),
+  ]
+);
+
+export type DeviceRegistrationRow = typeof deviceRegistrations.$inferSelect;
+export type NewDeviceRegistrationRow = typeof deviceRegistrations.$inferInsert;
 
 export const cache = mysqlTable("cache", {
   key: varchar("key", { length: 255 }).primaryKey(),
