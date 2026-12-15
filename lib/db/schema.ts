@@ -589,10 +589,14 @@ export const doctorClinics = mysqlTable(
     addressType: mysqlEnum("address_type", ["manual", "map"]).default("manual"),
     /** ABDM Health Facility Registry id (migration 0037, ADR 002 Phase 0) — e.g. "IN0512345678". */
     hfrId: varchar("hfr_id", { length: 64 }),
-    address: text("address").notNull(),
+    // Nullable since 0057: auto-provisioning must never fabricate an address
+    // ("SkoraCare Health Center") for a clinic the doctor never configured.
+    address: text("address"),
     latitude: decimal("latitude", { precision: 10, scale: 7 }),
     longitude: decimal("longitude", { precision: 10, scale: 7 }),
-    phone: varchar("phone", { length: 255 }).notNull(),
+    // Nullable since 0057: the old provisioning wrote a fake
+    // "+91 98765 43210" when the doctor had no phone — a dialable lie.
+    phone: varchar("phone", { length: 255 }),
     consultationFee: decimal("consultation_fee", { precision: 8, scale: 2 }),
     clinicLogo: varchar("clinic_logo", { length: 255 }),
     isActive: boolean("is_active").default(true),

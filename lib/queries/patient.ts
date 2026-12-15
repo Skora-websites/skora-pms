@@ -184,7 +184,7 @@ export type AvailableDoctor = {
   clinics?: Array<{
     id: number;
     clinicName: string;
-    address: string;
+    address: string | null;
     consultationFee: string | null;
   }>;
 };
@@ -293,9 +293,12 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
         .values({
           doctorId: doc.id,
           clinicName: `${doc.name}'s Clinic`,
-          address: doc.city ? `${doc.city}, Clinic & Online` : "SkoraCare Health Center",
-          phone: doc.phone || "+91 98765 43210",
-          consultationFee: "500.00",
+          // Only what is real — no fabricated address, dialable fake phone,
+          // or made-up ₹500 fee (migration 0057; the fee column was already
+          // nullable). The doctor sets these on the web panel.
+          address: doc.city ?? null,
+          phone: doc.phone,
+          consultationFee: null,
           isActive: true,
         })
         .$returningId();
@@ -402,7 +405,7 @@ export const getAvailableDoctors = cache(async (): Promise<AvailableDoctor[]> =>
       clinics: clinics.map((c) => ({
         id: c.id,
         clinicName: c.clinicName,
-        address: c.address,
+        address: c.address ?? null,
         consultationFee: c.consultationFee,
       })),
     });

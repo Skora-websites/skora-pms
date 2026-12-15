@@ -11,10 +11,10 @@ type Clinic = {
   id: number;
   clinicName: string;
   addressType: "manual" | "map" | null;
-  address: string;
+  address: string | null;
   latitude: string | null;
   longitude: string | null;
-  phone: string;
+  phone: string | null;
   consultationFee: string | null;
   clinicLogo: string | null;
 };
@@ -65,7 +65,7 @@ export function ClinicEditForm({ clinic, onClose }: { clinic: Clinic; onClose: (
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="phone" className="label">Phone</label>
-              <input id="phone" name="phone" required maxLength={20} defaultValue={clinic.phone} className="input" />
+              <input id="phone" name="phone" required maxLength={20} defaultValue={clinic.phone ?? ""} className="input" />
             </div>
             <div>
               <label htmlFor="consultation_fee" className="label">Consultation fee (₹)</label>
@@ -111,7 +111,7 @@ export function ClinicEditForm({ clinic, onClose }: { clinic: Clinic; onClose: (
           {addressType === "manual" ? (
             <div>
               <label htmlFor="address" className="label">Address</label>
-              <textarea id="address" name="address" required rows={2} defaultValue={clinic.address} className="input" />
+              <textarea id="address" name="address" required rows={2} defaultValue={clinic.address ?? ""} className="input" />
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3">
