@@ -36,11 +36,11 @@ async function getDoctorId(): Promise<number | null> {
  * notification id. Absent — the web dashboard's call — behavior is exactly
  * the historical first page.
  */
-export async function getNotificationsPage(
+/** The shared query body — callers resolve and guard the doctor id. */
+async function notificationsForDoctor(
+  doctorId: number,
   cursor?: number
 ): Promise<{ rows: NotifRow[]; hasMore: boolean }> {
-  const doctorId = await getDoctorId();
-  if (!doctorId) return { rows: [], hasMore: false };
   const rows = await db
     .select({
       id: notifications.id,
@@ -63,9 +63,21 @@ export async function getNotificationsPage(
   return { rows: rows.slice(0, 50) as NotifRow[], hasMore };
 }
 
+/** Cursor-paged read for the mobile notifications route (specs/api-platform
+ * pagination): one query fetches limit+1 and reports `hasMore`. */
+export async function getNotificationsPage(
+  cursor?: number
+): Promise<{ rows: NotifRow[]; hasMore: boolean }> {
+  const doctorId = await getDoctorId();
+  if (!doctorId) return { rows: [], hasMore: false };
+  return notificationsForDoctor(doctorId, cursor);
+}
+
 /** The dashboard page's capped list (first page or a cursor page). */
 export async function getNotifications(cursor?: number): Promise<NotifRow[]> {
-  return (await getNotificationsPage(cursor)).rows;
+  const doctorId = await getDoctorId();
+  if (!doctorId) return [];
+  return (await notificationsForDoctor(doctorId, cursor)).rows;
 }
 
 export async function markAsRead(notificationId: number): Promise<void> {
