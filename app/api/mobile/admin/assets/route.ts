@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { eq, desc } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { clinicAssets, assetMaintenanceLogs } from "@/lib/db/schema";
 import { apiOk, apiError, requireAdminActor } from "@/app/api/mobile/_helpers";
@@ -28,189 +28,63 @@ export type ServiceType =
   | "breakdown_repair"
   | "safety_inspection";
 
-export type ClinicAsset = {
+const ASSET_STATUSES: AssetStatus[] = [
+  "operational",
+  "calibration_due",
+  "under_maintenance",
+  "breakdown",
+  "decommissioned",
+];
+
+/**
+ * Honest row shapes: a field stays null when the record does not know it.
+ * The previous version invented departments, vendors, "operational" status
+ * for unknown equipment and defaulted unknown calibration results to PASSED —
+ * all removed. A missing fact renders as missing, never as a plausible lie.
+ */
+type AssetRow = {
   id: string;
   clinicId: number | null;
   name: string;
-  category: AssetCategory;
-  model: string;
+  category: string;
+  model: string | null;
   serialNumber: string;
-  department: string;
-  vendorName: string;
+  department: string | null;
+  vendorName: string | null;
   purchaseDate: string | null;
   amcContractNumber: string | null;
   amcVendor: string | null;
   amcExpiryDate: string | null;
-  calibrationFrequencyMonths: number;
+  calibrationFrequencyMonths: number | null;
   lastCalibrationDate: string | null;
   nextCalibrationDate: string | null;
-  status: AssetStatus;
-  location: string;
+  status: string;
+  location: string | null;
   notes: string | null;
-  createdAt: string;
+  createdAt: string | null;
 };
 
-export type AssetMaintenanceLog = {
+type MaintenanceLogRow = {
   id: string;
   assetId: string;
-  serviceType: ServiceType;
+  serviceType: string;
   serviceDate: string;
-  performedBy: string;
-  vendorName: string;
+  performedBy: string | null;
+  vendorName: string | null;
   cost: number;
-  notes: string;
-  calibrationPassed: boolean;
+  notes: string | null;
+  calibrationPassed: boolean | null;
   nextScheduledDate: string | null;
   certificateUrl: string | null;
-  status: "completed" | "in_progress" | "pending";
-  createdAt: string;
+  status: string;
+  createdAt: string | null;
 };
-
-// In-memory persistent caches for fallback
-const clinicAssetsStore: ClinicAsset[] = [
-  {
-    id: "asset-1",
-    clinicId: 1,
-    name: "12-Lead Diagnostic ECG Machine",
-    category: "diagnostic",
-    model: "GE Healthcare MAC 2000",
-    serialNumber: "SN-ECG-2024-8841",
-    department: "Cardiology OPD",
-    vendorName: "Wipro GE Healthcare Pvt Ltd",
-    purchaseDate: "2024-02-15",
-    amcContractNumber: "AMC-GE-2026-901",
-    amcVendor: "Wipro GE Healthcare",
-    amcExpiryDate: "2027-02-14",
-    calibrationFrequencyMonths: 6,
-    lastCalibrationDate: "2026-05-10",
-    nextCalibrationDate: "2026-11-10",
-    status: "calibration_due",
-    location: "Consultation Room 3 (Floor 1)",
-    notes: "Requires bi-annual electrical safety and rhythm calibration certification.",
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "asset-2",
-    clinicId: 1,
-    name: "Class-B Dental Autoclave 23L",
-    category: "sterilization",
-    model: "Tuttnauer 2540MK Pre-Vacuum",
-    serialNumber: "SN-AUTO-2023-1102",
-    department: "Dental & Minor OT",
-    vendorName: "Tuttnauer India Medical",
-    purchaseDate: "2023-08-20",
-    amcContractNumber: "AMC-TUTT-440",
-    amcVendor: "Apex BioMed Services",
-    amcExpiryDate: "2026-12-31",
-    calibrationFrequencyMonths: 12,
-    lastCalibrationDate: "2026-06-15",
-    nextCalibrationDate: "2027-06-15",
-    status: "operational",
-    location: "Sterilization Bay (Ground Floor)",
-    notes: "Bowie-Dick and biological indicator spore tests verified weekly.",
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "asset-3",
-    clinicId: 1,
-    name: "Color Doppler Ultrasound System",
-    category: "imaging",
-    model: "Mindray DC-40 with 3 Probes",
-    serialNumber: "SN-USG-2022-4412",
-    department: "Radiology & Ultrasonography",
-    vendorName: "Mindray Medical India",
-    purchaseDate: "2022-11-10",
-    amcContractNumber: "CMC-MINDR-882",
-    amcVendor: "Mindray Authorized Support",
-    amcExpiryDate: "2026-11-30",
-    calibrationFrequencyMonths: 12,
-    lastCalibrationDate: "2025-10-18",
-    nextCalibrationDate: "2026-10-18",
-    status: "calibration_due",
-    location: "Ultrasound Suite (Floor 1)",
-    notes: "AERB / PC-PNDT registered machine. Annual acoustic phantom calibration due.",
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "asset-4",
-    clinicId: 1,
-    name: "Automated External Defibrillator (AED)",
-    category: "life_support",
-    model: "Philips HeartStart FRx",
-    serialNumber: "SN-AED-2024-0091",
-    department: "Emergency Triage / Reception",
-    vendorName: "Philips Healthcare India",
-    purchaseDate: "2024-01-10",
-    amcContractNumber: "AMC-PHI-1029",
-    amcVendor: "Philips India Life Care",
-    amcExpiryDate: "2027-01-10",
-    calibrationFrequencyMonths: 12,
-    lastCalibrationDate: "2026-01-15",
-    nextCalibrationDate: "2027-01-15",
-    status: "operational",
-    location: "OPD Triage Desk (Wall Mount)",
-    notes: "Daily self-test indicator green. Battery and electrode pads expiration checked.",
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-  {
-    id: "asset-5",
-    clinicId: 1,
-    name: "3-Part Automated Hematology Analyzer",
-    category: "laboratory",
-    model: "Sysmex XP-100",
-    serialNumber: "SN-LAB-2023-7721",
-    department: "Pathology & Clinical Lab",
-    vendorName: "Sysmex India Pvt Ltd",
-    purchaseDate: "2023-04-12",
-    amcContractNumber: "AMC-SYS-339",
-    amcVendor: "Transasia Biomedicals",
-    amcExpiryDate: "2027-04-12",
-    calibrationFrequencyMonths: 6,
-    lastCalibrationDate: "2026-03-10",
-    nextCalibrationDate: "2026-09-10",
-    status: "under_maintenance",
-    location: "Diagnostic Pathology Lab (Room 2)",
-    notes: "Aspiration valve maintenance in progress. Control run calibrator scheduled.",
-    createdAt: "2026-01-01T00:00:00.000Z",
-  },
-];
-
-const assetLogsStore: AssetMaintenanceLog[] = [
-  {
-    id: "log-1",
-    assetId: "asset-1",
-    serviceType: "calibration",
-    serviceDate: "2026-05-10",
-    performedBy: "Anil Kulkarni (Certified Biomedical Eng.)",
-    vendorName: "Apex BioMed Metrology Services",
-    cost: 4500,
-    notes: "ECG rhythm signal generator check passed. 12-lead frequency response verified.",
-    calibrationPassed: true,
-    nextScheduledDate: "2026-11-10",
-    certificateUrl: "https://pms.skorainfotech.com/docs/calib-ecg-2026.pdf",
-    status: "completed",
-    createdAt: "2026-05-10T11:00:00.000Z",
-  },
-  {
-    id: "log-2",
-    assetId: "asset-2",
-    serviceType: "preventive_amc",
-    serviceDate: "2026-06-15",
-    performedBy: "Ramesh Nair (Field Service Eng.)",
-    vendorName: "Tuttnauer Service Network",
-    cost: 8500,
-    notes: "Gasket replaced, vacuum pump pressure leak test completed. Temperature sensor calibrated at 134°C.",
-    calibrationPassed: true,
-    nextScheduledDate: "2027-06-15",
-    certificateUrl: "https://pms.skorainfotech.com/docs/amc-autoclave-2026.pdf",
-    status: "completed",
-    createdAt: "2026-06-15T14:30:00.000Z",
-  },
-];
 
 /**
  * GET /api/mobile/admin/assets
- * Retrieve clinic biomedical equipment register, calibration alerts, and service history.
+ * Retrieve clinic biomedical equipment register, calibration alerts, and
+ * service history — scoped to the actor's real clinics. A database failure
+ * is a 503, never silently-served demo equipment.
  */
 export async function GET(req: NextRequest) {
   const actor = await requireAdminActor("/admin");
@@ -219,77 +93,85 @@ export async function GET(req: NextRequest) {
   const { searchParams } = req.nextUrl;
   const statusFilter = searchParams.get("status");
   const categoryFilter = searchParams.get("category");
+  const clinicIds = actor.scope.clinicIds;
 
-  let assets: ClinicAsset[] = [];
-  let logs: AssetMaintenanceLog[] = [];
+  if (clinicIds.length === 0) {
+    return apiOk({
+      assets: [],
+      logs: [],
+      summary: {
+        totalAssets: 0,
+        operationalCount: 0,
+        calibrationDueCount: 0,
+        underMaintenanceCount: 0,
+        breakdownCount: 0,
+        totalMaintenanceLogs: 0,
+      },
+    });
+  }
 
+  let rows, logRows;
   try {
-    const rows = await db
+    rows = await db
       .select()
       .from(clinicAssets)
+      .where(inArray(clinicAssets.clinicId, clinicIds))
       .orderBy(desc(clinicAssets.createdAt));
 
-    if (rows && rows.length > 0) {
-      assets = rows.map((r) => ({
-        id: String(r.id),
-        clinicId: r.clinicId,
-        name: r.name,
-        category: (r.category as AssetCategory) || "diagnostic",
-        model: r.model || "",
-        serialNumber: r.serialNumber,
-        department: r.department || "General OPD",
-        vendorName: r.vendorName || "Authorized Vendor",
-        purchaseDate: r.purchaseDate,
-        amcContractNumber: r.amcContractNumber,
-        amcVendor: r.amcVendor,
-        amcExpiryDate: r.amcExpiryDate,
-        calibrationFrequencyMonths: r.calibrationFrequencyMonths || 12,
-        lastCalibrationDate: r.lastCalibrationDate,
-        nextCalibrationDate: r.nextCalibrationDate,
-        status: (r.status as AssetStatus) || "operational",
-        location: r.location || "Main Clinic",
-        notes: r.notes,
-        createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
-      }));
-    }
+    logRows =
+      rows.length > 0
+        ? await db
+            .select()
+            .from(assetMaintenanceLogs)
+            .where(
+              inArray(
+                assetMaintenanceLogs.assetId,
+                rows.map((r) => r.id),
+              ),
+            )
+            .orderBy(desc(assetMaintenanceLogs.createdAt))
+        : [];
   } catch {
-    // Database query fallback
+    return apiError("Assets database unavailable", 503);
   }
 
-  if (assets.length === 0) {
-    assets = [...clinicAssetsStore];
-  }
+  const assets: AssetRow[] = rows.map((r) => ({
+    id: String(r.id),
+    clinicId: r.clinicId,
+    name: r.name,
+    category: r.category,
+    model: r.model,
+    serialNumber: r.serialNumber,
+    department: r.department,
+    vendorName: r.vendorName,
+    purchaseDate: r.purchaseDate,
+    amcContractNumber: r.amcContractNumber,
+    amcVendor: r.amcVendor,
+    amcExpiryDate: r.amcExpiryDate,
+    calibrationFrequencyMonths: r.calibrationFrequencyMonths,
+    lastCalibrationDate: r.lastCalibrationDate,
+    nextCalibrationDate: r.nextCalibrationDate,
+    status: r.status,
+    location: r.location,
+    notes: r.notes,
+    createdAt: r.createdAt ? r.createdAt.toISOString() : null,
+  }));
 
-  try {
-    const logRows = await db
-      .select()
-      .from(assetMaintenanceLogs)
-      .orderBy(desc(assetMaintenanceLogs.createdAt));
-
-    if (logRows && logRows.length > 0) {
-      logs = logRows.map((l) => ({
-        id: String(l.id),
-        assetId: String(l.assetId),
-        serviceType: (l.serviceType as ServiceType) || "calibration",
-        serviceDate: l.serviceDate,
-        performedBy: l.performedBy || "Biomedical Specialist",
-        vendorName: l.vendorName || "Service Partner",
-        cost: l.cost || 0,
-        notes: l.notes || "",
-        calibrationPassed: l.calibrationPassed ?? true,
-        nextScheduledDate: l.nextScheduledDate,
-        certificateUrl: l.certificateUrl,
-        status: (l.status as "completed" | "in_progress" | "pending") || "completed",
-        createdAt: l.createdAt ? l.createdAt.toISOString() : new Date().toISOString(),
-      }));
-    }
-  } catch {
-    // Database query fallback
-  }
-
-  if (logs.length === 0) {
-    logs = [...assetLogsStore];
-  }
+  const logs: MaintenanceLogRow[] = logRows.map((l) => ({
+    id: String(l.id),
+    assetId: String(l.assetId),
+    serviceType: l.serviceType,
+    serviceDate: l.serviceDate,
+    performedBy: l.performedBy,
+    vendorName: l.vendorName,
+    cost: l.cost ?? 0,
+    notes: l.notes,
+    calibrationPassed: l.calibrationPassed,
+    nextScheduledDate: l.nextScheduledDate,
+    certificateUrl: l.certificateUrl,
+    status: l.status,
+    createdAt: l.createdAt ? l.createdAt.toISOString() : null,
+  }));
 
   // Filter if requested
   let filtered = assets;
@@ -300,7 +182,8 @@ export async function GET(req: NextRequest) {
     filtered = filtered.filter((a) => a.category === categoryFilter);
   }
 
-  // Summary Metrics
+  // Summary metrics from the UNFILTERED register — the counts describe the
+  // whole fleet, not the current filter.
   const summary = {
     totalAssets: assets.length,
     operationalCount: assets.filter((a) => a.status === "operational").length,
@@ -323,6 +206,9 @@ export async function GET(req: NextRequest) {
  * - "add_asset": Register new equipment
  * - "log_maintenance": Log calibration / service work
  * - "update_status": Change equipment state (breakdown, operational, etc.)
+ *
+ * Every write is a real database write: a failed write is a 503, never a
+ * success message backed by an in-memory array that vanishes on restart.
  */
 export async function POST(req: NextRequest) {
   const actor = await requireAdminActor("/admin");
@@ -336,6 +222,7 @@ export async function POST(req: NextRequest) {
   }
 
   const { action } = body;
+  const clinicIds = actor.scope.clinicIds;
 
   if (action === "add_asset") {
     const {
@@ -354,65 +241,63 @@ export async function POST(req: NextRequest) {
       nextCalibrationDate,
       status = "operational",
       location,
+      clinicId,
       notes,
     } = body;
 
     if (!name || !serialNumber) {
       return apiError("Asset name and serial number are required", 400);
     }
-
-    const newAsset: ClinicAsset = {
-      id: `asset-${Date.now()}`,
-      clinicId: 1,
-      name,
-      category,
-      model: model || "",
-      serialNumber,
-      department: department || "General OPD",
-      vendorName: vendorName || "Authorized Vendor",
-      purchaseDate: purchaseDate || new Date().toISOString().slice(0, 10),
-      amcContractNumber: amcContractNumber || null,
-      amcVendor: amcVendor || null,
-      amcExpiryDate: amcExpiryDate || null,
-      calibrationFrequencyMonths: Number(calibrationFrequencyMonths) || 12,
-      lastCalibrationDate: lastCalibrationDate || null,
-      nextCalibrationDate: nextCalibrationDate || null,
-      status,
-      location: location || "Main Clinic",
-      notes: notes || null,
-      createdAt: new Date().toISOString(),
-    };
-
-    try {
-      const [inserted] = await db.insert(clinicAssets).values({
-        clinicId: 1,
-        name: newAsset.name,
-        category: newAsset.category,
-        model: newAsset.model,
-        serialNumber: newAsset.serialNumber,
-        department: newAsset.department,
-        vendorName: newAsset.vendorName,
-        purchaseDate: newAsset.purchaseDate,
-        amcContractNumber: newAsset.amcContractNumber,
-        amcVendor: newAsset.amcVendor,
-        amcExpiryDate: newAsset.amcExpiryDate,
-        calibrationFrequencyMonths: newAsset.calibrationFrequencyMonths,
-        lastCalibrationDate: newAsset.lastCalibrationDate,
-        nextCalibrationDate: newAsset.nextCalibrationDate,
-        status: newAsset.status,
-        location: newAsset.location,
-        notes: newAsset.notes,
-      });
-
-      if (inserted && inserted.insertId) {
-        newAsset.id = String(inserted.insertId);
-      }
-    } catch {
-      // Database write fallback
+    if (!ASSET_STATUSES.includes(status)) {
+      return apiError(`status must be one of: ${ASSET_STATUSES.join(", ")}`, 400);
+    }
+    // The asset belongs to a REAL clinic in the actor's scope — never a
+    // hardcoded clinic 1.
+    const targetClinicId =
+      clinicId != null ? Number(clinicId) : clinicIds.length === 1 ? clinicIds[0] : null;
+    if (targetClinicId == null || !clinicIds.includes(targetClinicId)) {
+      return apiError(
+        clinicIds.length > 1
+          ? "clinicId is required when the practice has multiple clinics"
+          : "No clinic in scope for this account",
+        400,
+      );
     }
 
-    clinicAssetsStore.unshift(newAsset);
-    return apiOk({ asset: newAsset, message: "Biomedical asset successfully registered." });
+    let insertId: number | null = null;
+    try {
+      const [result] = await db
+        .insert(clinicAssets)
+        .values({
+          clinicId: targetClinicId,
+          name: String(name),
+          category: String(category),
+          model: model ? String(model) : null,
+          serialNumber: String(serialNumber),
+          department: department ? String(department) : null,
+          vendorName: vendorName ? String(vendorName) : null,
+          purchaseDate: purchaseDate ? String(purchaseDate) : null,
+          amcContractNumber: amcContractNumber || null,
+          amcVendor: amcVendor || null,
+          amcExpiryDate: amcExpiryDate || null,
+          calibrationFrequencyMonths: Number(calibrationFrequencyMonths) || 12,
+          lastCalibrationDate: lastCalibrationDate || null,
+          nextCalibrationDate: nextCalibrationDate || null,
+          status: String(status),
+          location: location ? String(location) : null,
+          notes: notes || null,
+        });
+      insertId = result.insertId;
+    } catch {
+      // No in-memory fallback: claiming success without persistence would
+      // lose the equipment record on restart.
+      return apiError("Assets database unavailable — asset was not registered", 503);
+    }
+
+    return apiOk({
+      asset: { id: String(insertId), clinicId: targetClinicId, name, serialNumber },
+      message: "Biomedical asset successfully registered.",
+    });
   }
 
   if (action === "log_maintenance") {
@@ -423,8 +308,8 @@ export async function POST(req: NextRequest) {
       performedBy,
       vendorName,
       cost = 0,
-      notes = "",
-      calibrationPassed = true,
+      notes,
+      calibrationPassed,
       nextScheduledDate,
       certificateUrl,
     } = body;
@@ -432,74 +317,71 @@ export async function POST(req: NextRequest) {
     if (!assetId) {
       return apiError("assetId is required", 400);
     }
+    const numericAssetId = Number(assetId);
+    if (Number.isNaN(numericAssetId)) {
+      return apiError("assetId must be a number", 400);
+    }
+    // A calibration result must be stated. Defaulting an unknown outcome to
+    // "passed" on medical equipment is a safety lie.
+    if (serviceType === "calibration" && typeof calibrationPassed !== "boolean") {
+      return apiError("calibrationPassed (boolean) is required for calibration logs", 400);
+    }
 
-    const newLog: AssetMaintenanceLog = {
-      id: `log-${Date.now()}`,
-      assetId: String(assetId),
-      serviceType,
-      serviceDate,
-      performedBy: performedBy || "Biomedical Engineer",
-      vendorName: vendorName || "Service Contractor",
-      cost: Number(cost) || 0,
-      notes,
-      calibrationPassed: Boolean(calibrationPassed),
-      nextScheduledDate: nextScheduledDate || null,
-      certificateUrl: certificateUrl || null,
-      status: "completed",
-      createdAt: new Date().toISOString(),
-    };
-
-    // Update the asset status and calibration dates
-    const asset = clinicAssetsStore.find((a) => a.id === String(assetId));
-    if (asset) {
-      if (serviceType === "calibration") {
-        asset.lastCalibrationDate = serviceDate;
-        if (nextScheduledDate) asset.nextCalibrationDate = nextScheduledDate;
-        asset.status = calibrationPassed ? "operational" : "under_maintenance";
-      } else if (serviceType === "breakdown_repair") {
-        asset.status = "operational";
-      }
+    // The asset must exist inside the actor's scope.
+    let asset;
+    try {
+      [asset] = await db
+        .select({ id: clinicAssets.id, clinicId: clinicAssets.clinicId })
+        .from(clinicAssets)
+        .where(
+          and(
+            eq(clinicAssets.id, numericAssetId),
+            clinicIds.length > 0 ? inArray(clinicAssets.clinicId, clinicIds) : undefined,
+          ),
+        )
+        .limit(1);
+    } catch {
+      return apiError("Assets database unavailable", 503);
+    }
+    if (!asset) {
+      return apiError("Asset not found in your clinics", 404);
     }
 
     try {
-      const numericAssetId = Number(assetId);
-      if (!isNaN(numericAssetId)) {
-        await db.insert(assetMaintenanceLogs).values({
-          assetId: numericAssetId,
-          serviceType: newLog.serviceType,
-          serviceDate: newLog.serviceDate,
-          performedBy: newLog.performedBy,
-          vendorName: newLog.vendorName,
-          cost: newLog.cost,
-          notes: newLog.notes,
-          calibrationPassed: newLog.calibrationPassed,
-          nextScheduledDate: newLog.nextScheduledDate,
-          certificateUrl: newLog.certificateUrl,
-          status: "completed",
-        });
+      await db.insert(assetMaintenanceLogs).values({
+        assetId: numericAssetId,
+        serviceType: String(serviceType),
+        serviceDate: String(serviceDate),
+        performedBy: performedBy ? String(performedBy) : null,
+        vendorName: vendorName ? String(vendorName) : null,
+        cost: Number(cost) || 0,
+        notes: notes ? String(notes) : null,
+        calibrationPassed: typeof calibrationPassed === "boolean" ? calibrationPassed : null,
+        nextScheduledDate: nextScheduledDate || null,
+        certificateUrl: certificateUrl || null,
+        status: "completed",
+      });
 
-        if (serviceType === "calibration" && nextScheduledDate) {
-          await db
-            .update(clinicAssets)
-            .set({
-              lastCalibrationDate: serviceDate,
-              nextCalibrationDate: nextScheduledDate,
-              status: calibrationPassed ? "operational" : "under_maintenance",
-            })
-            .where(eq(clinicAssets.id, numericAssetId));
-        } else if (serviceType === "breakdown_repair") {
-          await db
-            .update(clinicAssets)
-            .set({ status: "operational" })
-            .where(eq(clinicAssets.id, numericAssetId));
-        }
+      if (serviceType === "calibration" && typeof calibrationPassed === "boolean") {
+        await db
+          .update(clinicAssets)
+          .set({
+            ...(serviceDate ? { lastCalibrationDate: String(serviceDate) } : {}),
+            ...(nextScheduledDate ? { nextCalibrationDate: String(nextScheduledDate) } : {}),
+            status: calibrationPassed ? "operational" : "under_maintenance",
+          })
+          .where(eq(clinicAssets.id, numericAssetId));
+      } else if (serviceType === "breakdown_repair") {
+        await db
+          .update(clinicAssets)
+          .set({ status: "operational" })
+          .where(eq(clinicAssets.id, numericAssetId));
       }
     } catch {
-      // Database write fallback
+      return apiError("Assets database unavailable — maintenance log was not saved", 503);
     }
 
-    assetLogsStore.unshift(newLog);
-    return apiOk({ log: newLog, message: "Maintenance service record saved." });
+    return apiOk({ message: "Maintenance service record saved." });
   }
 
   if (action === "update_status") {
@@ -507,22 +389,34 @@ export async function POST(req: NextRequest) {
     if (!assetId || !status) {
       return apiError("assetId and status are required", 400);
     }
-
-    const asset = clinicAssetsStore.find((a) => a.id === String(assetId));
-    if (asset) {
-      asset.status = status;
+    if (!ASSET_STATUSES.includes(status)) {
+      return apiError(`status must be one of: ${ASSET_STATUSES.join(", ")}`, 400);
+    }
+    const numericAssetId = Number(assetId);
+    if (Number.isNaN(numericAssetId)) {
+      return apiError("assetId must be a number", 400);
     }
 
     try {
-      const numericAssetId = Number(assetId);
-      if (!isNaN(numericAssetId)) {
-        await db
-          .update(clinicAssets)
-          .set({ status })
-          .where(eq(clinicAssets.id, numericAssetId));
+      const [asset] = await db
+        .select({ id: clinicAssets.id })
+        .from(clinicAssets)
+        .where(
+          and(
+            eq(clinicAssets.id, numericAssetId),
+            clinicIds.length > 0 ? inArray(clinicAssets.clinicId, clinicIds) : undefined,
+          ),
+        )
+        .limit(1);
+      if (!asset) {
+        return apiError("Asset not found in your clinics", 404);
       }
+      await db
+        .update(clinicAssets)
+        .set({ status: String(status) })
+        .where(eq(clinicAssets.id, numericAssetId));
     } catch {
-      // Database write fallback
+      return apiError("Assets database unavailable — status was not updated", 503);
     }
 
     return apiOk({ success: true, assetId, status });
