@@ -65,7 +65,7 @@ jobs:
   # through the real db singleton and sweep @fixture.test rows)
   # =========================================================================
   tests:
-    name: Test Suite (199 tests)
+    name: Lint + Test Suite
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
