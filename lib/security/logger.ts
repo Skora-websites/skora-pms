@@ -20,6 +20,14 @@ export type LogLevel = "error" | "warn" | "info";
 
 export type LogContext = Record<string, unknown>;
 
+/**
+ * Correlation convention (specs/api-platform): every log line emitted inside
+ * an API request SHOULD carry `requestId` in its context — the kernel (`withApi`)
+ * and the proxy-issued `X-Request-Id` header are the source. It lands as a
+ * top-level field on the JSON record so proxy + route lines join on one id:
+ * `logger.error("lib/api/http", "unhandled route fault", { requestId, err })`.
+ */
+
 function serialize(value: unknown): string {
   if (value instanceof Error) {
     return `${value.name}: ${value.message}`;

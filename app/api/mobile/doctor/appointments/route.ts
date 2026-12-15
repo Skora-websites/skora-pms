@@ -1,6 +1,5 @@
-import { NextRequest } from "next/server";
 import { getPracticeAppointments } from "@/lib/queries/doctor";
-import { apiOk, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { withApi, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -15,11 +14,11 @@ export const runtime = "nodejs";
  * `status` / `date` filter values the tab pills send. Conflict detection
  * reuses the existing byte route `GET /api/doctor/appointments/booked-times`.
  */
-export async function GET(request: NextRequest) {
+export const GET = withApi(async (request: Request) => {
   const user = await requireDoctorModule("appointments");
   if (user instanceof Response) return user;
 
-  const { searchParams } = request.nextUrl;
+  const { searchParams } = new URL(request.url);
   const status = searchParams.get("status") ?? "all";
   const date = searchParams.get("date") ?? undefined;
   const page = parsePage(searchParams);
@@ -31,5 +30,5 @@ export async function GET(request: NextRequest) {
     { page }
   );
 
-  return apiOk({ rows, hasMore, page });
-}
+  return { data: { rows, hasMore, page } };
+});

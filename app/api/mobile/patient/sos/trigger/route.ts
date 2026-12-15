@@ -1,7 +1,13 @@
 import { triggerSos } from "@/lib/dispatch/actions";
-import { requirePatientActor, apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requirePatientActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { apiOkResponse, requestIdFor } from "@/lib/api/http";
+import { parseBody } from "@/lib/api/validate";
+import { sosTriggerSchema } from "@/lib/domains/sos/schemas";
+import { readIdempotencyKey, withIdempotency } from "@/lib/api/idempotency";
 
 export const runtime = "nodejs";
+
+const ENDPOINT = "POST /api/mobile/patient/sos/trigger";
 
 /**
  * POST /api/mobile/patient/sos/trigger — one-tap SOS dispatch from the
@@ -14,28 +20,46 @@ export const runtime = "nodejs";
  * just reshapes JSON → FormData; there is no second implementation of the
  * dispatch rules anywhere.
  *
+ * Idempotency (specs/api-platform): with an `Idempotency-Key` header the
+ * dispatch runs at most once per key — a dropped-connection retry replays
+ * the stored response instead of risking a second emergency write. Keyless
+ * callers (old app builds) keep the exact legacy behavior.
+ *
  * Body: { latitude, longitude, radius_km?, complaint?, notes? }
  */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
   const actor = await requirePatientActor();
   if (actor instanceof Response) return actor;
 
-  let body: Record<string, unknown>;
-  try {
-    body = (await request.json()) as Record<string, unknown>;
-  } catch {
-    return apiError("Invalid input.", 400);
-  }
+  // One validation seam: shape + coercion here, business rules in the action.
+  const body = await parseBody(request, sosTriggerSchema);
 
   const fd = new FormData();
   for (const key of ["latitude", "longitude", "radius_km", "complaint", "notes"] as const) {
-    if (body[key] !== undefined && body[key] !== null) fd.set(key, String(body[key]));
+    if (body[key] !== undefined) fd.set(key, String(body[key]));
   }
 
-  const result = await triggerSos({ error: null }, fd);
-  if (result.error) return apiError(result.error, 400);
-  return apiOk({ requestId: result.requestId });
-}
+  const run = async () => {
+    const result = await triggerSos({ error: null }, fd);
+    if (result.error) throw new ApiError("VALIDATION_FAILED", result.error, 400);
+    return { status: 200, code: null as string | null, body: { requestId: result.requestId } };
+  };
+
+  const idempotencyKey = readIdempotencyKey(request);
+  if (!idempotencyKey) {
+    const { body: data } = await run();
+    return { data };
+  }
+
+  const { status, body: data, replayed } = await withIdempotency(
+    { actorId: actor.id, endpoint: ENDPOINT, key: idempotencyKey, body },
+    run
+  );
+  return apiOkResponse(data, requestIdFor(request), {
+    status,
+    headers: replayed ? { "Idempotency-Replayed": "true" } : undefined,
+  });
+});

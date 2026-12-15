@@ -38,7 +38,7 @@
 | `/mobile/doctor/appointments/[id]/consent` | GET | doctor (actor) | GET /api/mobile/doctor/appointments/[id]/consent |
 | `/mobile/doctor/appointments/[id]/status` | POST | doctor (module) |  |
 | `/mobile/doctor/billing` | GET | doctor (module) | GET /api/mobile/doctor/billing — the practice's bills and billing types |
-| `/mobile/doctor/certificates` | GET, POST | doctor, admin, manager | GET /api/mobile/doctor/certificates |
+| `/mobile/doctor/certificates` | GET, POST | doctor, admin, manager | GET /api/mobile/doctor/certificates — the certificates the caller issued |
 | `/mobile/doctor/chat/patient/[patientId]` | GET, POST | doctor | GET /api/mobile/doctor/chat/patient/[patientId] — doctor loads direct chat with patient |
 | `/mobile/doctor/clinics` | GET | doctor (actor) | GET /api/mobile/doctor/clinics |
 | `/mobile/doctor/consultations` | GET | doctor (actor) | GET /api/mobile/doctor/consultations — the consultation records list |
@@ -89,7 +89,7 @@
 | `/mobile/patient/lab-tests` | GET | patient | GET /api/mobile/patient/lab-tests |
 | `/mobile/patient/lab-tests/book` | POST | patient |  |
 | `/mobile/patient/medical-profile` | GET, POST | patient | GET /api/mobile/patient/medical-profile |
-| `/mobile/patient/notifications` | GET, POST | patient | GET /api/mobile/patient/notifications — in-app notifications for the caller patient |
+| `/mobile/patient/notifications` | GET, POST | patient | GET /api/mobile/patient/notifications — in-app notifications for the caller |
 | `/mobile/patient/prescriptions` | GET | patient | GET /api/mobile/patient/prescriptions — the patient's consultations and |
 | `/mobile/patient/prescriptions/refills` | GET, POST | patient | GET /api/mobile/patient/prescriptions/refills — patient's refill requests history |
 | `/mobile/patient/queue/[id]` | GET | patient | GET /api/mobile/patient/queue/[id] |

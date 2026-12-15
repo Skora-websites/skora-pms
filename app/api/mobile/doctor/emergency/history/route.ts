@@ -1,16 +1,19 @@
-import { getMySosCaseHistory } from "@/lib/dispatch/actions";
+import { getMySosCaseHistoryPage } from "@/lib/dispatch/actions";
 import {
   apiError,
   apiOk,
   redirectError,
   requireDoctorActor,
 } from "@/app/api/mobile/_helpers";
+import { cursorMeta, parseCursorQuery } from "@/lib/api/pagination";
+import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
 /**
  * GET /api/mobile/doctor/emergency/history — the doctor's past SOS cases
- * (FR-025).
+ * (FR-025), keyset-cursor paginated (`?cursor=` pages older cases;
+ * specs/api-platform pagination).
  *
  * Doctor-only area: `/doctor/emergency` is in `DOCTOR_ONLY_PATHS`
  * (lib/auth/permissions.ts:58). Guarded with the existing
@@ -18,21 +21,29 @@ export const runtime = "nodejs";
  * a receptionist is never resolved to a linked practice owner here (the
  * audience the audit-H12 comment in lib/dispatch/actions.ts:70 warns about).
  *
- * Wraps the existing `getMySosCaseHistory` server action
- * (lib/dispatch/actions.ts:751) — the same action
- * `app/doctor/emergency/page.tsx` calls. Its own private `requireDoctor`
- * guard and `resolveDoctorId` scoping are authoritative, so neither is
- * re-implemented; any `NEXT_REDIRECT` it throws is mapped to the JSON
- * envelope. Active cases come from the existing read
+ * Wraps the existing `getMySosCaseHistoryPage` server action — the same
+ * action family `app/doctor/emergency/page.tsx` calls. Its own private
+ * `requireDoctor` guard and `resolveDoctorId` scoping are authoritative, so
+ * neither is re-implemented; any `NEXT_REDIRECT` it throws is mapped to the
+ * JSON envelope. Active cases come from the existing read
  * `GET /api/doctor/sos/status`, not from this route.
  */
-export async function GET() {
+export async function GET(request: Request) {
   const user = await requireDoctorActor();
   if (user instanceof Response) return user;
 
+  let cursor: number | undefined;
   try {
-    const rows = await getMySosCaseHistory();
-    return apiOk(rows);
+    cursor = parseCursorQuery(request)?.id;
+  } catch {
+    return apiError("Invalid cursor.", 400);
+  }
+
+  try {
+    const { rows, hasMore } = await getMySosCaseHistoryPage(cursor);
+    const meta = cursorMeta(rows.length + (hasMore ? 1 : 0), 20, rows[rows.length - 1]);
+    if (!cursor && !hasMore) return apiOk(rows); // exact historical shape
+    return NextResponse.json({ data: rows, meta });
   } catch (err) {
     const mapped = redirectError(err);
     if (mapped) return mapped;

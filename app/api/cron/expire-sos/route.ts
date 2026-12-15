@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { expireStalePendingRequests } from "@/lib/dispatch/expiry";
 import { releaseUnresponsiveClaims } from "@/lib/dispatch/release";
 import { escalateAllStaleRequests } from "@/lib/dispatch/escalation";
+import { pruneExpiredIdempotencyKeys } from "@/lib/api/idempotency";
 import { resolveApiTokenHeader, touchApiToken } from "@/lib/auth/api-token";
 import { rateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/ip";
@@ -70,9 +71,19 @@ export async function GET(request: NextRequest) {
   // Ordered after escalation: it only touches `accepted` requests, which the
   // other two sweeps never modify.
   const released = await releaseUnresponsiveClaims();
+  // Idempotency-key retention (specs/api-platform): stored replays answer for
+  // 24h; expired rows leave the unique index free for fresh keys.
+  const prunedIdempotencyKeys = await pruneExpiredIdempotencyKeys();
 
   return NextResponse.json(
-    { data: { expiredRequests: expired, escalatedRequests: escalated, releasedClaims: released } },
+    {
+      data: {
+        expiredRequests: expired,
+        escalatedRequests: escalated,
+        releasedClaims: released,
+        prunedIdempotencyKeys,
+      },
+    },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

@@ -7,8 +7,7 @@ import { escalateStaleRequest } from "@/lib/dispatch/escalation";
 import { releaseUnresponsiveClaim } from "@/lib/dispatch/release";
 import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
 import { decryptSecret } from "@/lib/security/crypto";
-import { requirePatientActor } from "@/app/api/mobile/_helpers";
-import { apiError, apiOk } from "@/app/api/mobile/_helpers";
+import { requirePatientActor, withApi, ApiError } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -29,17 +28,16 @@ export const runtime = "nodejs";
  * The plaintext OTP is never re-served by a read route; `patientOtp` stays
  * server-side and only leaves inside `acceptSos`'s response to the doctor.
  */
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export const GET = withApi<
+  [{ params: Promise<{ id: string }> }]
+>(async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
   const user = await requirePatientActor();
   if (user instanceof Response) return user;
 
   const { id } = await params;
   const requestId = Number(id);
   if (!Number.isInteger(requestId) || requestId <= 0) {
-    return apiError("Invalid request.", 400);
+    throw new ApiError("VALIDATION_FAILED", "Invalid request.", 400);
   }
 
   const [req] = await db
@@ -49,7 +47,7 @@ export async function GET(
     .limit(1);
   if (!req || req.patientId !== user.id) {
     // IDOR-safe: another patient's request looks exactly like a miss.
-    return apiError("Emergency request not found.", 404);
+    throw new ApiError("NOT_FOUND", "Emergency request not found.", 404);
   }
 
   // Business-TTL expiry on read: a stale pending request is expired inline so
@@ -149,7 +147,7 @@ export async function GET(
     }
   }
 
-  return apiOk({
+  return { data: {
     id: req.id,
     status,
     complaint: req.complaint,
@@ -175,8 +173,8 @@ export async function GET(
     // Omitted entirely while unclaimed — never an empty string.
     ...(otp ? { otp } : {}),
     maskedCallAvailable: isExotelConfigured(),
-  });
-}
+  } };
+});
 
 /** A varchar coordinate → number, or null when absent/unparsable. */
 function toNumberOrNull(value: string | null): number | null {

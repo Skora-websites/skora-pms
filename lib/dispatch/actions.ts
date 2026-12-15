@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import crypto from "node:crypto";
-import { and, desc, eq, gt, inArray, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import {
@@ -25,6 +25,8 @@ import { sendNativePushToUser } from "@/lib/push/native";
 import { decryptSecret, encryptSecret } from "@/lib/security/crypto";
 import { SOS_LOCATION_PING_INTERVAL_S, SOS_REQUIRE_NATIVE_PLATFORM, type SosClientPlatform } from "@/lib/config";
 import { generateBillNumber } from "@/lib/utils";
+import { nowUtc } from "@/lib/utils/now";
+import { SosClaimLostError } from "./errors";
 import { findNearbyOnDutyDoctors, haversineKm, maskPatient, resolveDoctorId, SOS_TTL_MIN } from "./geo";
 import { reverseGeocodeArea } from "@/lib/routing/olamaps";
 import { computeSosFare, getSosSettingsForClinic } from "./settings";
@@ -308,42 +310,8 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
   const expired = await expireStalePendingRequest(requestId);
   if (expired) return { error: "This emergency request has expired." };
 
-  // ATOMIC CLAIM: conditional update — affectedRows === 1 means this doctor won.
-  const claimed = await db
-    .update(sosRequests)
-    .set({ status: "accepted", acceptedBy: doctorId, acceptedAt: new Date(), updatedAt: new Date() })
-    .where(and(eq(sosRequests.id, requestId), eq(sosRequests.status, "pending")));
-  if (claimed[0].affectedRows !== 1) {
-    return { error: "Another doctor accepted this request first." };
-  }
-
-  // Winner offer → accepted; all OTHER offers → declined.
-  await db
-    .update(sosOffers)
-    .set({ status: "accepted", respondedAt: new Date() })
-    .where(eq(sosOffers.id, offer.offer.id));
-  await db
-    .update(sosOffers)
-    .set({ status: "declined", respondedAt: new Date() })
-    .where(and(eq(sosOffers.sosRequestId, requestId), ne(sosOffers.doctorId, doctorId)));
-
-  // Create the emergency case record.
-  await db.insert(sosCases).values({
-    sosRequestId: requestId,
-    patientId: req.patientId,
-    doctorId,
-    clinicId: offer.offer.clinicId,
-    patientSymptoms: req.complaint ?? null,
-    notes: req.patientNotes ?? null,
-    status: "open",
-    // Stamp the clock in JS, not the DB default: mysql2 writes JS Dates as
-    // UTC wall-clock while the DB session clock (CURRENT_TIMESTAMP) runs at
-    // local IST — a defaulted accepted_at lands ~5.5 h in the future and the
-    // unresponsive-claim release window never opens.
-    acceptedAt: new Date(),
-  });
-
-  // ── Arrival identity + fare basis ──
+  // ── Arrival identity + fare basis (computed BEFORE the write transaction —
+  // these are reads + pure math; the transaction below stays short) ──
   // Departure point: the offered clinic when it has coordinates, otherwise the
   // doctor's own GPS (the mobile-fallback offer carries no clinic).
   //
@@ -377,9 +345,43 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
     etaMinutes = Math.max(1, Math.round((distanceKm / 30) * 60));
   }
 
-  await db
-    .update(sosCases)
-    .set({
+  // ── TRANSACTION-SAFE CLAIM (specs/db-integrity) ──
+  // Claim + winner offer + losing offers + case row commit ATOMICALLY: a
+  // failure anywhere leaves zero rows (no claimed request with no case — the
+  // state a patient tracker can never recover from). The claim keeps its
+  // ATOMIC conditional-update semantics inside the transaction, so two
+  // concurrent accepting doctors still produce exactly one winner.
+  try {
+    await db.transaction(async (tx) => {
+      const claimed = await tx
+        .update(sosRequests)
+        .set({ status: "accepted", acceptedBy: doctorId, acceptedAt: nowUtc(), updatedAt: nowUtc() })
+        .where(and(eq(sosRequests.id, requestId), eq(sosRequests.status, "pending")));
+      if (claimed[0].affectedRows !== 1) {
+        // Roll the whole transaction back — zero rows written.
+        throw new SosClaimLostError();
+      }
+
+      // Winner offer → accepted; all OTHER offers → declined.
+      await tx
+        .update(sosOffers)
+        .set({ status: "accepted", respondedAt: nowUtc() })
+        .where(eq(sosOffers.id, offer.offer.id));
+      await tx
+        .update(sosOffers)
+        .set({ status: "declined", respondedAt: nowUtc() })
+        .where(and(eq(sosOffers.sosRequestId, requestId), ne(sosOffers.doctorId, doctorId)));
+
+    // Create the emergency case record, complete on first write (the OTP and
+    // distance columns used to land in a second, non-transactional update).
+    await tx.insert(sosCases).values({
+      sosRequestId: requestId,
+      patientId: req.patientId,
+      doctorId,
+      clinicId: offer.offer.clinicId,
+      patientSymptoms: req.complaint ?? null,
+      notes: req.patientNotes ?? null,
+      status: "open",
       patientOtp: crypto.createHash("sha256").update(otp).digest("hex"),
       // Encrypted-at-rest plaintext (migration 0053): the patient status route
       // serves it to the request owner so the patient can read the code out at
@@ -387,8 +389,20 @@ export async function acceptSos(requestId: number): Promise<SosActionResult> {
       patientOtpEncrypted: encryptSecret(otp),
       distanceKm: distanceKm === null ? null : String(distanceKm),
       etaMinutes: etaMinutes,
-    })
-    .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, doctorId)));
+      // Stamp the clock in JS, not the DB default: mysql2 writes JS Dates as
+      // UTC wall-clock while the DB session clock (CURRENT_TIMESTAMP) runs at
+      // local IST — a defaulted accepted_at lands ~5.5 h in the future and the
+      // unresponsive-claim release window never opens.
+      acceptedAt: nowUtc(),
+    });
+  });
+  } catch (err) {
+    // A lost claim is a clean rollback (zero rows written), not a fault.
+    if (err instanceof SosClaimLostError) {
+      return { error: "Another doctor accepted this request first." };
+    }
+    throw err;
+  }
 
   // Tell other offered doctors it's taken (live + notification).
   const otherOffers = await db
@@ -531,15 +545,21 @@ export async function cancelSos(requestId: number): Promise<SosActionResult> {
 export async function completeSos(requestId: number): Promise<SosActionResult> {
   const doctor = await requireDoctor();
   const doctorId = resolveDoctorId(doctor);
-  await db
-    .update(sosCases)
-    .set({ status: "completed", updatedAt: new Date() })
-    .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, doctorId)));
-  // Keep the request in sync so the patient tracker flips to resolved.
-  await db
-    .update(sosRequests)
-    .set({ status: "completed", updatedAt: new Date() })
-    .where(and(eq(sosRequests.id, requestId), eq(sosRequests.acceptedBy, doctorId)));
+  // Case + request flip ATOMICALLY (specs/db-integrity): a half-completed
+  // state (case closed, tracker still "accepted") is unreadable to both
+  // clients. Billing stays deliberately outside — a billing failure must
+  // never block completion (see billSosCase).
+  await db.transaction(async (tx) => {
+    await tx
+      .update(sosCases)
+      .set({ status: "completed", updatedAt: nowUtc() })
+      .where(and(eq(sosCases.sosRequestId, requestId), eq(sosCases.doctorId, doctorId)));
+    // Keep the request in sync so the patient tracker flips to resolved.
+    await tx
+      .update(sosRequests)
+      .set({ status: "completed", updatedAt: nowUtc() })
+      .where(and(eq(sosRequests.id, requestId), eq(sosRequests.acceptedBy, doctorId)));
+  });
   const [req] = await db
     .select({ patientId: sosRequests.patientId })
     .from(sosRequests)
@@ -897,24 +917,29 @@ async function billSosCase(requestId: number, patientId: number, doctorId: numbe
     }
 
     const billNumber = generateBillNumber();
-    const [bill] = await db.insert(billings).values({
-      billNumber,
-      patientId,
-      doctorId,
-      billingTypeId,
-      totalAmount: String(fare),
-      receivedAmount: "0",
-      pendingAmount: String(fare),
-      paymentMethod: "cash",
-      status: "pending",
-      billDate: new Date().toISOString().slice(0, 10),
-      notes: `SOS emergency dispatch #${requestId}`,
-    });
+    // Bill insert + case link ATOMICALLY (specs/db-integrity): a bill that
+    // never links back to its case is an orphaned receivable the practice
+    // cannot see.
+    await db.transaction(async (tx) => {
+      const [bill] = await tx.insert(billings).values({
+        billNumber,
+        patientId,
+        doctorId,
+        billingTypeId,
+        totalAmount: String(fare),
+        receivedAmount: "0",
+        pendingAmount: String(fare),
+        paymentMethod: "cash",
+        status: "pending",
+        billDate: nowUtc().toISOString().slice(0, 10),
+        notes: `SOS emergency dispatch #${requestId}`,
+      });
 
-    await db
-      .update(sosCases)
-      .set({ billingId: Number(bill.insertId) })
-      .where(eq(sosCases.sosRequestId, requestId));
+      await tx
+        .update(sosCases)
+        .set({ billingId: Number(bill.insertId) })
+        .where(eq(sosCases.sosRequestId, requestId));
+    });
   } catch (err) {
     // Completing the case matters more than the bill; an un-billed case is
     // recoverable, a case stuck open is not.
@@ -1231,7 +1256,29 @@ export async function getMyActiveCase() {
 }
 
 /** Patient's past SOS requests (resolved/cancelled/expired) — history view. */
-export async function getMySosHistory() {
+/**
+ * The patient's terminal SOS requests, newest-first, capped at 30 — with the
+ * cursor-page probe (specs/api-platform pagination) built in: one query
+ * fetches limit+1 and reports `hasMore`. `cursor` keys the NEXT page (rows
+ * older than the given request id); absent — the web page's call — behavior
+ * is the historical first page.
+ */
+export type SosHistoryRow = {
+  id: number;
+  status: string;
+  complaint: string | null;
+  createdAt: Date | null;
+  acceptedAt: Date | null;
+  cancelledAt: Date | null;
+  acceptedBy: string | null;
+  rating: number | null;
+  distanceKm: string | null;
+  fare: string | null;
+};
+
+export async function getMySosHistoryPage(
+  cursor?: number
+): Promise<{ rows: SosHistoryRow[]; hasMore: boolean }> {
   const user = await requirePatient();
   const rows = await db
     .select({
@@ -1250,14 +1297,42 @@ export async function getMySosHistory() {
     .leftJoin(users, eq(users.id, sosRequests.acceptedBy))
     .leftJoin(sosCases, eq(sosCases.sosRequestId, sosRequests.id))
     .leftJoin(billings, eq(billings.id, sosCases.billingId))
-    .where(and(eq(sosRequests.patientId, user.id), sql`${sosRequests.status} IN ('completed','cancelled','expired')`))
-    .orderBy(desc(sosRequests.createdAt))
-    .limit(30);
-  return rows;
+    .where(
+      and(
+        eq(sosRequests.patientId, user.id),
+        sql`${sosRequests.status} IN ('completed','cancelled','expired')`,
+        ...(cursor ? [lt(sosRequests.id, cursor)] : [])
+      )
+    )
+    .orderBy(desc(sosRequests.id))
+    .limit(31);
+  const hasMore = rows.length > 30;
+  return { rows: rows.slice(0, 30), hasMore };
+}
+
+export async function getMySosHistory() {
+  return (await getMySosHistoryPage()).rows;
 }
 
 /** Doctor's past SOS cases — history view. */
-export async function getMySosCaseHistory() {
+/**
+ * The doctor's past SOS cases, newest-first, capped at 20 — cursor-page
+ * probe built in (specs/api-platform pagination), same contract as
+ * `getMySosHistoryPage`. Keyset on the case id.
+ */
+export type SosCaseHistoryRow = {
+  id: number;
+  requestId: number;
+  status: string;
+  acceptedAt: Date | null;
+  updatedAt: Date | null;
+  patientName: string | null;
+  complaint: string | null;
+};
+
+export async function getMySosCaseHistoryPage(
+  cursor?: number
+): Promise<{ rows: SosCaseHistoryRow[]; hasMore: boolean }> {
   const doctor = await requireDoctor();
   const doctorId = resolveDoctorId(doctor);
   const rows = await db
@@ -1273,8 +1348,19 @@ export async function getMySosCaseHistory() {
     .from(sosCases)
     .innerJoin(sosRequests, eq(sosRequests.id, sosCases.sosRequestId))
     .innerJoin(users, eq(users.id, sosCases.patientId))
-    .where(and(eq(sosCases.doctorId, doctorId), ne(sosCases.status, "open")))
-    .orderBy(desc(sosCases.acceptedAt))
-    .limit(20);
-  return rows;
+    .where(
+      and(
+        eq(sosCases.doctorId, doctorId),
+        ne(sosCases.status, "open"),
+        ...(cursor ? [lt(sosCases.id, cursor)] : [])
+      )
+    )
+    .orderBy(desc(sosCases.id))
+    .limit(21);
+  const hasMore = rows.length > 20;
+  return { rows: rows.slice(0, 20), hasMore };
+}
+
+export async function getMySosCaseHistory() {
+  return (await getMySosCaseHistoryPage()).rows;
 }

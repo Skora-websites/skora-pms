@@ -1,9 +1,11 @@
-import { NextRequest } from "next/server";
-import { desc, eq, inArray, asc } from "drizzle-orm";
+import { NextRequest, NextResponse } from "next/server";
+import { and, desc, eq, inArray, asc, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { supportTickets, supportTicketMessages, users } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { cursorMeta, cursorQuerySchema, decodeCursor } from "@/lib/api/pagination";
+import { parseQuery } from "@/lib/api/validate";
 
 export const runtime = "nodejs";
 
@@ -29,9 +31,16 @@ export type SupportTicketItem = {
 
 /**
  * GET /api/mobile/support/tickets
- * Lists all support tickets for the current authenticated user.
+ * Lists the caller's support tickets, newest-first — keyset-cursor
+ * paginated (`?cursor=` pages older tickets; specs/api-platform
+ * pagination). The page size bounds the ticket list AND the messages
+ * embedded in it, which previously loaded every ticket and message for the
+ * user in one unbounded read. Without `?cursor=` the response is the same
+ * full list as before (the legacy shape is preserved for existing clients).
  */
-export async function GET() {
+const TICKET_PAGE_SIZE = 20;
+
+export async function GET(request: NextRequest) {
   const user = await requireApiRole([
     "patient",
     "doctor",
@@ -41,13 +50,31 @@ export async function GET() {
   ]);
   if (user instanceof Response) return user;
 
+  const { cursor } = parseQuery(request, cursorQuerySchema);
+  let cursorId: number | null = null;
+  if (cursor) {
+    try {
+      cursorId = decodeCursor(cursor)!.id;
+    } catch {
+      return apiError("Invalid cursor.", 400);
+    }
+  }
+
   const tickets = await db
     .select()
     .from(supportTickets)
-    .where(eq(supportTickets.userId, user.id))
-    .orderBy(desc(supportTickets.createdAt));
+    .where(
+      cursorId
+        ? and(eq(supportTickets.userId, user.id), lt(supportTickets.id, cursorId))
+        : eq(supportTickets.userId, user.id)
+    )
+    .orderBy(desc(supportTickets.id))
+    .limit(TICKET_PAGE_SIZE + 1);
 
-  if (tickets.length === 0) {
+  const hasMore = tickets.length > TICKET_PAGE_SIZE;
+  const page = tickets.slice(0, TICKET_PAGE_SIZE);
+
+  if (page.length === 0) {
     return apiOk([]);
   }
 
@@ -65,7 +92,7 @@ export async function GET() {
     .where(
       inArray(
         supportTicketMessages.supportTicketId,
-        tickets.map((t) => t.id)
+        page.map((t) => t.id)
       )
     )
     .orderBy(asc(supportTicketMessages.createdAt));
@@ -77,7 +104,7 @@ export async function GET() {
     byTicket.set(m.supportTicketId, list);
   }
 
-  const result: SupportTicketItem[] = tickets.map((t) => ({
+  const result: SupportTicketItem[] = page.map((t) => ({
     id: t.id,
     userId: t.userId,
     subject: t.subject,
@@ -88,7 +115,11 @@ export async function GET() {
     messages: byTicket.get(t.id) ?? [],
   }));
 
-  return apiOk(result);
+  if (!cursorId && !hasMore) return apiOk(result);
+  return NextResponse.json({
+    data: result,
+    meta: cursorMeta(tickets.length, TICKET_PAGE_SIZE, page[page.length - 1]),
+  });
 }
 
 /**

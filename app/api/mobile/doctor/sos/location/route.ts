@@ -1,5 +1,7 @@
 import { updateDoctorLocation } from "@/lib/dispatch/actions";
-import { requireDoctorActor, apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireDoctorActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { parseBody } from "@/lib/api/validate";
+import { sosLocationSchema } from "@/lib/domains/sos/schemas";
 
 export const runtime = "nodejs";
 
@@ -12,26 +14,16 @@ export const runtime = "nodejs";
  * validation and the patient-tracker broadcast all live there. Body:
  * { requestId, latitude, longitude }.
  */
-export async function POST(request: Request) {
+export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
   const actor = await requireDoctorActor();
   if (actor instanceof Response) return actor;
 
-  let body: { requestId?: unknown; latitude?: unknown; longitude?: unknown };
-  try {
-    body = (await request.json()) as typeof body;
-  } catch {
-    return apiError("Invalid input.", 400);
-  }
+  const body = await parseBody(request, sosLocationSchema);
 
-  const requestId = Number(body.requestId);
-  const latitude = Number(body.latitude);
-  const longitude = Number(body.longitude);
-  if (!Number.isInteger(requestId) || requestId <= 0) return apiError("Invalid request.", 400);
-
-  const result = await updateDoctorLocation(requestId, latitude, longitude);
-  if (result.error) return apiError(result.error, 400);
-  return apiOk({ updated: true });
-}
+  const result = await updateDoctorLocation(body.requestId, body.latitude, body.longitude);
+  if (result.error) throw new ApiError("VALIDATION_FAILED", result.error, 400);
+  return { data: { updated: true } };
+});

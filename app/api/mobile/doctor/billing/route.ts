@@ -1,5 +1,5 @@
 import { getBillingOverview, getDoctorPatients } from "@/lib/queries/doctor";
-import { apiOk, anchorDoctorId, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { withApi, anchorDoctorId, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
 
@@ -13,7 +13,7 @@ export const runtime = "nodejs";
  * the page does. The bill PDFs are NOT re-served here — the existing byte
  * route `GET /api/doctor/billing/[id]/pdf` is used per row.
  */
-export async function GET() {
+export const GET = withApi(async () => {
   const user = await requireDoctorModule("billing");
   if (user instanceof Response) return user;
 
@@ -23,5 +23,5 @@ export async function GET() {
     getDoctorPatients(anchorDoctorId(user)),
   ]);
 
-  return apiOk({ bills, billingTypes, patients });
-}
+  return { data: { bills, billingTypes, patients } };
+});

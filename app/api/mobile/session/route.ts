@@ -13,6 +13,9 @@ import { authRateLimit } from "@/lib/security/rate-limit";
 import { getClientIp } from "@/lib/security/ip";
 import { audit } from "@/lib/security/audit-log";
 import { loginSchema } from "@/lib/validation";
+import { withApi, ApiError } from "@/app/api/mobile/_helpers";
+import { parseBody } from "@/lib/api/validate";
+import { z } from "zod";
 
 export const runtime = "nodejs";
 
@@ -32,27 +35,31 @@ export const runtime = "nodejs";
  * (issued by `setSessionCookie`, never minted here), the failure-counter
  * reset and the audit log. The only difference is the transport: JSON in,
  * JSON out, and never a redirect.
+ *
+ * This session surface predates the `{ data }` envelope: its success bodies
+ * are the legacy top-level `{ user, home }` / `{ user, permissions }` shapes
+ * the shipped app parses, so they are returned as direct Responses (the
+ * kernel passes them through untouched, only echoing the correlation header)
+ * while failures go through the kernel's additive `{ error, code,
+ * requestId }` envelope.
  */
-export async function POST(request: Request) {
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Invalid input." }, { status: 400 });
-  }
-
-  // Same coercion as the form path (String(formData.get(..) ?? "")), so a
-  // missing or oddly-typed field lands on the schema's own message rather
-  // than a crash.
-  const raw = (body ?? {}) as Record<string, unknown>;
+export const POST = withApi(async (request: Request) => {
+  // One validation seam for the transport shape; the login rules stay in the
+  // shared `loginSchema` the web form uses. Same coercion as the form path
+  // (String(formData.get(..) ?? "")), so a missing field lands on the
+  // schema's own message rather than a crash.
+  const raw = await parseBody(
+    request,
+    z.object({ email: z.coerce.string().optional(), password: z.coerce.string().optional() })
+  );
   const parsed = loginSchema.safeParse({
-    email: String(raw.email ?? "").trim().toLowerCase(),
-    password: String(raw.password ?? ""),
+    email: (raw.email ?? "").trim().toLowerCase(),
+    password: raw.password ?? "",
   });
 
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? "Invalid input.";
-    return NextResponse.json({ error: message }, { status: 400 });
+    throw new ApiError("VALIDATION_FAILED", message, 400);
   }
 
   const { email, password } = parsed.data;
@@ -66,18 +73,20 @@ export async function POST(request: Request) {
   const ipCheck = await authRateLimit.loginIp(clientIp);
   if (!ipCheck.allowed) {
     const minutes = Math.ceil(ipCheck.retryAfterMs / 60_000);
-    return NextResponse.json(
-      { error: `Too many login attempts. Try again in ${minutes} minute(s).` },
-      { status: 429 }
+    throw new ApiError(
+      "RATE_LIMITED",
+      `Too many login attempts. Try again in ${minutes} minute(s).`,
+      429
     );
   }
 
   const { allowed, retryAfterMs } = await authRateLimit.login(email);
   if (!allowed) {
     const minutes = Math.ceil(retryAfterMs / 60_000);
-    return NextResponse.json(
-      { error: `Too many login attempts. Try again in ${minutes} minute(s).` },
-      { status: 429 }
+    throw new ApiError(
+      "RATE_LIMITED",
+      `Too many login attempts. Try again in ${minutes} minute(s).`,
+      429
     );
   }
 
@@ -94,20 +103,21 @@ export async function POST(request: Request) {
 
   if (!user) {
     await audit.loginFailed({ email, reason: "no_account" });
-    return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    throw new ApiError("UNAUTHENTICATED", "Invalid email or password.", 401);
   }
 
   const valid = await verifyPassword(password, user.password);
   if (!valid) {
     await audit.loginFailed({ email, userId: user.id, reason: "bad_password" });
-    return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });
+    throw new ApiError("UNAUTHENTICATED", "Invalid email or password.", 401);
   }
 
   if (user.status && user.status !== "active") {
     await audit.loginFailed({ email, userId: user.id, reason: "deactivated" });
-    return NextResponse.json(
-      { error: "This account has been deactivated. Contact support." },
-      { status: 401 }
+    throw new ApiError(
+      "UNAUTHENTICATED",
+      "This account has been deactivated. Contact support.",
+      401
     );
   }
 
@@ -128,12 +138,12 @@ export async function POST(request: Request) {
   await audit.login(user.id, { email, role: user.role });
 
   // The service decides where a role lands; the app never parses this path
-  // for anything but the initial navigation.
+  // for anything but the initial navigation. Legacy shape — see above.
   return NextResponse.json({
     user: { id: user.id, name: user.name, role: user.role },
     home: homePathForRole(user.role),
   });
-}
+});
 
 /**
  * GET /api/mobile/session — who am I.
@@ -142,12 +152,13 @@ export async function POST(request: Request) {
  * React `cache()`d per request), so the app resolves role, linked doctor id
  * and duty state from one place instead of caching them from login. A no
  * session, a revoked `sessions` row and a passed idle timeout all collapse
- * to null inside `getSessionUserId` — hence 401 for all three.
+ * to null inside `getSessionUserId` — hence 401 for all three. Legacy
+ * top-level shape — see POST above.
  */
-export async function GET() {
+export const GET = withApi(async () => {
   const user = await getCurrentUser();
   if (!user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    throw new ApiError("UNAUTHENTICATED", "Unauthorized", 401);
   }
 
   const permissions = await getUserPermissions(user.id);
@@ -156,13 +167,14 @@ export async function GET() {
     user,
     permissions: Array.from(permissions),
   });
-}
+});
 
 /**
  * DELETE /api/mobile/session — sign-out. Idempotent: an absent or already
- * revoked session is not an error, it just clears the cookie.
+ * revoked session is not an error, it just clears the cookie. Legacy
+ * `{ error: null }` body kept verbatim.
  */
-export async function DELETE() {
+export const DELETE = withApi(async () => {
   await destroySession();
   return NextResponse.json({ error: null });
-}
+});

@@ -1,6 +1,15 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
+import {
+  ApiError,
+  REQUEST_ID_HEADER,
+  apiOkResponse,
+  errorBody,
+  requestIdFor,
+  withApi,
+} from "@/lib/api/http";
+import { codeForStatus } from "@/lib/api/error-codes";
 import { hasAdminModuleAccess } from "@/lib/auth/permissions";
 import {
   requireApiDoctorOnly,
@@ -35,10 +44,31 @@ export function apiOk(data: unknown, init?: { status?: number }) {
   return NextResponse.json({ data }, { status: init?.status ?? 200 });
 }
 
-/** `{ "error": "<message>" }` with a meaningful status. */
-export function apiError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status });
+/**
+ * `{ "error": "<message>" }` with a meaningful status.
+ *
+ * Delegates the body to the HTTP kernel (specs/api-platform): the response
+ * now also carries the stable machine-readable `code` for that status class.
+ * When the caller passes the `Request`, the correlation id is resolved and
+ * echoed on the response header as well; legacy two-arg call sites keep the
+ * exact body they always returned apart from the additive `code` field.
+ */
+export function apiError(message: string, status: number, request?: Request) {
+  const code = codeForStatus(status);
+  if (request) {
+    const requestId = requestIdFor(request);
+    return NextResponse.json(errorBody(message, code, requestId), {
+      status,
+      headers: { [REQUEST_ID_HEADER]: requestId },
+    });
+  }
+  return NextResponse.json({ error: message, code }, { status });
 }
+
+// The kernel is the one envelope/error mechanism; migrated routes import
+// `withApi`/`ApiError` straight from `lib/api` — re-exported here so the
+// namespace's existing import path keeps working for every route.
+export { withApi, ApiError, apiOkResponse, requestIdFor };
 
 /**
  * CSRF guard for every state-changing route in this namespace (audit V4).

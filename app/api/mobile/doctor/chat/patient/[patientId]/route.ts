@@ -1,40 +1,19 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
+import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { chatRooms, messages, users } from "@/lib/db/schema";
+import { messages, users } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { apiError, apiOk, csrfGuard, anchorDoctorId } from "@/app/api/mobile/_helpers";
-import { isDupKey } from "@/lib/db/dup";
-import { notifyUser } from "@/lib/notifications/service";
+import {
+  getOrCreateDirectRoom,
+  sendDirectMessage,
+  toMessageView,
+} from "@/lib/domains/chat/service";
+import { cursorMeta } from "@/lib/api/pagination";
+import { parseQuery } from "@/lib/api/validate";
+import { z } from "zod";
 
 export const runtime = "nodejs";
-
-async function getOrCreateDirectRoom(patientId: number, doctorId: number): Promise<number> {
-  const roomName = `direct_p${patientId}_d${doctorId}`;
-  const [room] = await db
-    .select({ id: chatRooms.id })
-    .from(chatRooms)
-    .where(eq(chatRooms.name, roomName));
-  if (room) return Number(room.id);
-
-  try {
-    const [created] = await db.insert(chatRooms).values({
-      name: roomName,
-      type: "direct",
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-    return Number(created.insertId);
-  } catch (err) {
-    if (isDupKey(err)) {
-      const [existing] = await db
-        .select({ id: chatRooms.id })
-        .from(chatRooms)
-        .where(eq(chatRooms.name, roomName));
-      if (existing) return Number(existing.id);
-    }
-    throw err;
-  }
-}
 
 /**
  * GET /api/mobile/doctor/chat/patient/[patientId] — doctor loads direct chat with patient.
@@ -70,6 +49,14 @@ export async function GET(
   const doctorId = anchorDoctorId(user);
   const roomId = await getOrCreateDirectRoom(patientId, doctorId);
 
+  // Keyset catch-up page (specs/api-platform pagination): `?after=<id>`
+  // returns the messages NEWER than that id, bounded at 100 with
+  // `meta.nextCursor`/`hasMore` at the envelope's top level (the raw numeric
+  // id, since the polling client already holds it). Without the param the
+  // historical behavior — the oldest 100 — is exact.
+  const { after } = parseQuery(request, z.object({ after: z.coerce.number().int().positive().optional() }));
+  const afterId = after ?? null;
+
   const rawMessages = await db
     .select({
       id: messages.id,
@@ -80,26 +67,32 @@ export async function GET(
     })
     .from(messages)
     .innerJoin(users, eq(users.id, messages.senderId))
-    .where(eq(messages.chatRoomId, roomId))
+    .where(
+      afterId
+        ? and(eq(messages.chatRoomId, roomId), gt(messages.id, afterId))
+        : eq(messages.chatRoomId, roomId)
+    )
     .orderBy(asc(messages.timestamp), asc(messages.id))
-    .limit(100);
+    .limit(101);
 
-  const formattedMessages = rawMessages.map((m) => ({
-    id: Number(m.id),
-    senderId: Number(m.senderId),
-    senderName: m.senderName || "User",
-    content: m.content,
-    timestamp: m.timestamp.toISOString(),
-    isMine: Number(m.senderId) === Number(user.id),
-  }));
+  const pageRows = rawMessages.slice(0, 100);
 
-  return apiOk({
+  const formattedMessages = pageRows.map((m) =>
+    toMessageView(m, user.id, "User")
+  );
+
+  const body = {
     patient: {
       id: Number(patient.id),
       name: patient.name,
       phone: patient.phone,
     },
     messages: formattedMessages,
+  };
+  if (!afterId) return apiOk(body);
+  return NextResponse.json({
+    data: body,
+    meta: cursorMeta(rawMessages.length, 100, pageRows[pageRows.length - 1]),
   });
 }
 
@@ -138,36 +131,17 @@ export async function POST(
 
   const doctorId = anchorDoctorId(user);
   const roomId = await getOrCreateDirectRoom(patientId, doctorId);
-  const now = new Date();
 
-  const [inserted] = await db.insert(messages).values({
-    chatRoomId: roomId,
+  const message = await sendDirectMessage({
+    roomId,
     senderId: user.id,
-    doctorId: doctorId,
+    recipientId: patientId,
+    senderName: user.name || "Doctor",
+    recipientRole: "patient",
     content,
-    timestamp: now,
-    createdAt: now,
-    updatedAt: now,
+    notifyTitle: `Message from Dr. ${user.name} 🩺`,
+    notifyLink: `/chat/${doctorId}`,
   });
 
-  // Notify patient of new doctor message
-  void notifyUser({
-    userId: patientId,
-    title: `Message from Dr. ${user.name} 🩺`,
-    message: content.length > 100 ? `${content.slice(0, 97)}…` : content,
-    type: "chat",
-    link: `/chat/${doctorId}`,
-  });
-
-  return apiOk({
-    success: true,
-    message: {
-      id: Number(inserted.insertId),
-      senderId: user.id,
-      senderName: user.name || "Doctor",
-      content,
-      timestamp: now.toISOString(),
-      isMine: true,
-    },
-  });
+  return apiOk({ success: true, message });
 }

@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import {
   users,
@@ -300,9 +300,23 @@ export const getRecentTickets = cache(async (limit = 5) => {
   return rows;
 });
 
-/** Audit log entries (paginated). */
+/**
+ * Audit log entries (paginated).
+ *
+ * Two paging modes (specs/api-platform pagination): the web page's offset
+ * form (`limit`/`offset`, unchanged) and — for API consumers — the keyset
+ * cursor form (`cursor` = last seen audit row id; rows older than it). The
+ * cursor seek is bounded and stable under inserts, where an offset page
+ * would shift. The two modes are exclusive; `cursor` wins when both arrive.
+ */
 export const getAuditLogs = cache(
-  async (opts: { limit?: number; offset?: number; action?: string } = {}) => {
+  async (opts: {
+    limit?: number;
+    offset?: number;
+    action?: string;
+    /** Keyset cursor: return rows with id < cursor (additive; offset unused). */
+    cursor?: number;
+  } = {}) => {
     const limit = opts.limit ?? 50;
     const offset = opts.offset ?? 0;
     const rows = await db
@@ -316,10 +330,15 @@ export const getAuditLogs = cache(
       })
       .from(auditLogs)
       .leftJoin(users, eq(users.id, auditLogs.userId))
-      .where(opts.action ? eq(auditLogs.action, opts.action) : undefined)
-      .orderBy(desc(auditLogs.createdAt))
+      .where(
+        and(
+          opts.action ? eq(auditLogs.action, opts.action) : undefined,
+          opts.cursor ? lt(auditLogs.id, opts.cursor) : undefined
+        )
+      )
+      .orderBy(desc(auditLogs.id))
       .limit(limit)
-      .offset(offset);
+      .offset(opts.cursor ? 0 : offset);
     return rows;
   }
 );

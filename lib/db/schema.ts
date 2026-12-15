@@ -2547,3 +2547,34 @@ export type ClinicAssetRow = typeof clinicAssets.$inferSelect;
 export type NewClinicAssetRow = typeof clinicAssets.$inferInsert;
 export type AssetMaintenanceLogRow = typeof assetMaintenanceLogs.$inferSelect;
 export type NewAssetMaintenanceLogRow = typeof assetMaintenanceLogs.$inferInsert;
+
+export const idempotencyKeys = mysqlTable(
+  "idempotency_keys",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    actorId: bigint("actor_id", { mode: "number" }).notNull(),
+    endpoint: varchar("endpoint", { length: 191 }).notNull(),
+    idempotencyKey: varchar("idempotency_key", { length: 191 }).notNull(),
+    /** SHA-256 of the request body — the payload-mismatch detector. */
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    /** 0 = in-flight; otherwise the stored response's HTTP status. */
+    status: int("status").notNull().default(0),
+    responseCode: varchar("response_code", { length: 64 }),
+    responseBody: json("response_body"),
+    createdAt: datetime("created_at", { fsp: 3 })
+      .notNull()
+      .default(sql`CURRENT_TIMESTAMP(3)`),
+    expiresAt: datetime("expires_at", { fsp: 3 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("idempotency_keys_actor_endpoint_key_unique").on(
+      t.actorId,
+      t.endpoint,
+      t.idempotencyKey
+    ),
+    index("idempotency_keys_expires_at_idx").on(t.expiresAt),
+  ]
+);
+
+export type IdempotencyKeyRow = typeof idempotencyKeys.$inferSelect;
+export type NewIdempotencyKeyRow = typeof idempotencyKeys.$inferInsert;

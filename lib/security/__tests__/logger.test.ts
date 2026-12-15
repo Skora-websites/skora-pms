@@ -83,6 +83,21 @@ test("a circular context still emits a record instead of throwing", () => {
   });
 });
 
+test("a requestId context key lands as a top-level field for correlation", () => {
+  asProduction(() => {
+    const { lines } = captureConsole(() =>
+      createLogger("lib/api/http").error("unhandled route fault", {
+        requestId: "req-abc12345",
+        err: new Error("boom"),
+      })
+    );
+    assert.equal(lines.length, 1);
+    const record = JSON.parse(lines[0]);
+    assert.equal(record.requestId, "req-abc12345", "proxy + route logs join on this field");
+    assert.equal(record.err, "Error: boom");
+  });
+});
+
 test("development keeps the human-readable form", () => {
   const prev = process.env.NODE_ENV;
   (process.env as Record<string, string | undefined>).NODE_ENV = "development";

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
 import { getCurrentUser, hasPermission } from "@/lib/auth/user";
@@ -27,9 +27,20 @@ async function getDoctorId(): Promise<number | null> {
   return resolvePracticeDoctorId(user);
 }
 
-export async function getNotifications(): Promise<NotifRow[]> {
+/**
+ * The dashboard's notifications, newest-first, capped at 50 — with the
+ * cursor-page probe (specs/api-platform pagination) built in: one query
+ * fetches limit+1 and reports `hasMore`.
+ *
+ * `cursor` (optional) keys the NEXT page: rows older than the given
+ * notification id. Absent — the web dashboard's call — behavior is exactly
+ * the historical first page.
+ */
+export async function getNotificationsPage(
+  cursor?: number
+): Promise<{ rows: NotifRow[]; hasMore: boolean }> {
   const doctorId = await getDoctorId();
-  if (!doctorId) return [];
+  if (!doctorId) return { rows: [], hasMore: false };
   const rows = await db
     .select({
       id: notifications.id,
@@ -41,10 +52,20 @@ export async function getNotifications(): Promise<NotifRow[]> {
       createdAt: notifications.createdAt,
     })
     .from(notifications)
-    .where(eq(notifications.userId, doctorId))
-    .orderBy(desc(notifications.createdAt))
-    .limit(50);
-  return rows as NotifRow[];
+    .where(
+      cursor
+        ? and(eq(notifications.userId, doctorId), lt(notifications.id, cursor))
+        : eq(notifications.userId, doctorId)
+    )
+    .orderBy(desc(notifications.id))
+    .limit(51);
+  const hasMore = rows.length > 50;
+  return { rows: rows.slice(0, 50) as NotifRow[], hasMore };
+}
+
+/** The dashboard page's capped list (first page or a cursor page). */
+export async function getNotifications(cursor?: number): Promise<NotifRow[]> {
+  return (await getNotificationsPage(cursor)).rows;
 }
 
 export async function markAsRead(notificationId: number): Promise<void> {

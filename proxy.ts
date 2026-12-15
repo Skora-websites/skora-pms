@@ -146,6 +146,20 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-pathname", pathname + request.nextUrl.search);
   requestHeaders.set("Content-Security-Policy", cspDirectives);
 
+  // Correlation id for the JSON API surface (specs/api-platform): honor a
+  // caller-supplied X-Request-Id (sanitized), otherwise mint one, put it on
+  // the REQUEST headers so every route + kernel log line can join on it, and
+  // echo it on the RESPONSE so a client support ticket maps to exactly one
+  // request across proxy + route logs. API routes only — pages keep their
+  // existing header set untouched.
+  let apiRequestId: string | null = null;
+  if (pathname.startsWith("/api/")) {
+    const incoming = request.headers.get("x-request-id");
+    apiRequestId =
+      incoming && /^[A-Za-z0-9_-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
+    requestHeaders.set("x-request-id", apiRequestId);
+  }
+
   // Receptionist panel URL-space: /receptionist/* renders the /doctor/*
   // routes (the app internals stay on /doctor; the doctor layout bounces
   // receptionist sessions from /doctor/* to /receptionist/* so the browser
@@ -160,6 +174,7 @@ export async function proxy(request: NextRequest) {
   }
 
   // ── Standard security headers ─────────────────────────────────
+  if (apiRequestId) response.headers.set("X-Request-Id", apiRequestId);
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set(

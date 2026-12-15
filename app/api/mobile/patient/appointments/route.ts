@@ -6,7 +6,12 @@ import { createPatientAppointment } from "@/app/patient/appointments/actions";
 import { getPatientAppointments } from "@/lib/queries/patient";
 import { requireApiRole } from "@/lib/auth/guard";
 
-import { apiError, apiOk, redirectError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { withApi, ApiError, redirectError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requestIdFor, REQUEST_ID_HEADER } from "@/lib/api/http";
+import { codeForStatus } from "@/lib/api/error-codes";
+import { parseBody } from "@/lib/api/validate";
+import { patientBookingSchema } from "@/lib/domains/appointments/schemas";
+import { readIdempotencyKey, withIdempotency } from "@/lib/api/idempotency";
 import { notifyUser } from "@/lib/notifications/service";
 
 export const runtime = "nodejs";
@@ -22,13 +27,13 @@ export const runtime = "nodejs";
  * this file, which silently removed this handler and answered GET with 405.
  * Both live in one file because Next.js resolves them from one module.
  */
-export async function GET() {
+export const GET = withApi(async () => {
   const user = await requireApiRole(["patient"]);
   if (user instanceof Response) return user;
 
   const appointments = await getPatientAppointments(user.id);
-  return apiOk(appointments);
-}
+  return { data: appointments };
+});
 
 /**
  * POST /api/mobile/patient/appointments — patient books an appointment.
@@ -53,7 +58,9 @@ export async function GET() {
  * (actions.ts:234-235): the action has no success return value, so the
  * redirect target — not a 403 blanket mapping — decides the outcome.
  */
-export async function POST(request: Request) {
+const ENDPOINT = "POST /api/mobile/patient/appointments";
+
+export const POST = withApi(async (request: Request) => {
   // CSRF (audit V4): a foreign Origin means a browser page is driving this
   // booking write with the signed-in user's session cookie.
   const forbidden = csrfGuard(request);
@@ -63,27 +70,25 @@ export async function POST(request: Request) {
   // any write; the action's own guard stays authoritative.
   const user = await requireApiRole(["patient"]);
   if (user instanceof Response) {
-    return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
+    throw new ApiError(
+      codeForStatus(user.status),
+      user.status === 401 ? "Unauthorized" : "Forbidden",
+      user.status
+    );
   }
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    // The established fallback for a body this namespace cannot read.
-    return apiError("Invalid input.", 400);
-  }
-  const raw = (body ?? {}) as Record<string, unknown>;
+  // One validation seam: shape + coercion here, business rules in the action.
+  const raw = await parseBody(request, patientBookingSchema);
   // Every value is handed to the action exactly as its FormData parsing
   // expects, so the action's own strings apply — this route pre-checks
   // nothing and duplicates no rule. `case_type` is the one key the action
   // defaults (to `clinical_visit` when absent), so it is only set when the
   // caller actually sends it.
   const formData = new FormData();
-  formData.set("doctor_id", String(raw.doctorId ?? ""));
-  formData.set("date", String(raw.date ?? ""));
-  formData.set("time", String(raw.time ?? ""));
-  if (raw.caseType !== undefined) formData.set("case_type", String(raw.caseType));
+  formData.set("doctor_id", raw.doctorId ?? "");
+  formData.set("date", raw.date ?? "");
+  formData.set("time", raw.time ?? "");
+  if (raw.caseType !== undefined) formData.set("case_type", raw.caseType);
 
   const statusFor: Record<string, number> = {
     // Field validation.
@@ -104,30 +109,35 @@ export async function POST(request: Request) {
     "Only patients can book appointments.": 403,
   };
 
-  try {
-    const state = await createPatientAppointment({ error: null }, formData);
-    if (state.error) {
-      // Three conflict messages are built per row — `duplicateBookingError()`
-      // embeds the hit appointment id, and the doctor-row-lock insert names
-      // the slot — so they are classified by their fixed prefix rather than
-      // exact match. Everything unmapped is a validation failure.
-      const status =
-        statusFor[state.error] ??
-        (state.error.startsWith("Duplicate booking") ||
-        state.error.startsWith("Time slot ")
-          ? 409
-          : 400);
-      return apiError(state.error, status);
-    }
-    // Unreachable today: the action returns early on failure and redirects on
-    // success. Kept so the action's own state type is honoured verbatim.
-    return NextResponse.json({ error: null });
-  } catch (err) {
-    // The action redirects in exactly two places: its guard's `/login`
-    // (unauthenticated) and the success branch's appointments page. Both
-    // arrive as NEXT_REDIRECT throws, so the destination decides which this
-    // is — the appointments page means the insert committed.
-    if (isBookingCommittedRedirect(err)) {
+  // The booking core, run at most once per idempotency key (specs/api-platform):
+  // a dropped-connection retry with the same key replays the stored
+  // `{ error: null }` response instead of risking a second booking. Keyless
+  // callers keep the exact legacy behavior.
+  const run = async (): Promise<NextResponse> => {
+    try {
+      const state = await createPatientAppointment({ error: null }, formData);
+      if (state.error) {
+        // Three conflict messages are built per row — `duplicateBookingError()`
+        // embeds the hit appointment id, and the doctor-row-lock insert names
+        // the slot — so they are classified by their fixed prefix rather than
+        // exact match. Everything unmapped is a validation failure.
+        const status =
+          statusFor[state.error] ??
+          (state.error.startsWith("Duplicate booking") ||
+          state.error.startsWith("Time slot ")
+            ? 409
+            : 400);
+        throw new ApiError(codeForStatus(status), state.error, status);
+      }
+      // Unreachable today: the action returns early on failure and redirects on
+      // success. Kept so the action's own state type is honoured verbatim.
+      return NextResponse.json({ error: null });
+    } catch (err) {
+      // The action redirects in exactly two places: its guard's `/login`
+      // (unauthenticated) and the success branch's appointments page. Both
+      // arrive as NEXT_REDIRECT throws, so the destination decides which this
+      // is — the appointments page means the insert committed.
+      if (isBookingCommittedRedirect(err)) {
       const updatePayload: Record<string, unknown> = {};
       if (raw.forMemberName) {
         updatePayload.patientString = String(raw.forMemberName).trim();
@@ -179,18 +189,43 @@ export async function POST(request: Request) {
       });
       return NextResponse.json({ error: null });
     }
-    const guarded = redirectError(err);
-    if (guarded) {
-      // The shared detector answers "was this the guard's redirect"; the
-      // failure envelope for these routes is JSON, so map its status back.
-      return apiError(
-        guarded.status === 401 ? "Unauthorized" : "Forbidden",
-        guarded.status
-      );
+      const guarded = redirectError(err);
+      if (guarded) {
+        // The shared detector answers "was this the guard's redirect"; the
+        // failure envelope for these routes is JSON, so map its status back.
+        throw new ApiError(
+          codeForStatus(guarded.status),
+          guarded.status === 401 ? "Unauthorized" : "Forbidden",
+          guarded.status
+        );
+      }
+      throw err;
     }
-    throw err;
-  }
-}
+  };
+
+  const idempotencyKey = readIdempotencyKey(request);
+  if (!idempotencyKey) return run();
+
+  const { status, body: data, replayed } = await withIdempotency(
+    { actorId: user.id, endpoint: ENDPOINT, key: idempotencyKey, body: raw },
+    async () => {
+      const res = await run();
+      const json = (await res.json()) as { error: unknown };
+      // Rebuild the response so the replay path can serve the stored body.
+      return { status: res.status, code: null as string | null, body: json };
+    }
+  );
+  // The legacy top-level `{ error: null }` shape is preserved — NOT wrapped
+  // in the `{ data }` envelope — so the replay is byte-identical to the
+  // original response apart from the marker header.
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      [REQUEST_ID_HEADER]: requestIdFor(request),
+      ...(replayed ? { "Idempotency-Replayed": "true" } : {}),
+    },
+  });
+});
 
 /**
  * Decodes a NEXT_REDIRECT digest the way Next's own

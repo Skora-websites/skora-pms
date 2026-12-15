@@ -1,25 +1,26 @@
 import { verifySosOtp } from "@/lib/dispatch/actions";
-import { requireDoctorActor, apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireDoctorActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { parseBody } from "@/lib/api/validate";
+import { sosOtpSchema } from "@/lib/domains/sos/schemas";
 
 export const runtime = "nodejs";
 
 /** POST /api/mobile/doctor/sos/{id}/verify-otp — body { otp }; starts the consultation. */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const POST = withApi<
+  [{ params: Promise<{ id: string }> }]
+>(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
   const actor = await requireDoctorActor();
   if (actor instanceof Response) return actor;
   const { id } = await params;
   const requestId = Number(id);
-  if (!Number.isInteger(requestId) || requestId <= 0) return apiError("Invalid request.", 400);
-  let body: { otp?: string };
-  try {
-    body = (await request.json()) as { otp?: string };
-  } catch {
-    return apiError("Invalid input.", 400);
+  if (!Number.isInteger(requestId) || requestId <= 0) {
+    throw new ApiError("VALIDATION_FAILED", "Invalid request.", 400);
   }
-  if (!body.otp) return apiError("Enter the 6-digit code.", 400);
+  const body = await parseBody(request, sosOtpSchema);
+  if (!body.otp) throw new ApiError("VALIDATION_FAILED", "Enter the 6-digit code.", 400);
   const result = await verifySosOtp(requestId, body.otp);
-  if (result.error) return apiError(result.error, 400);
-  return apiOk({ verified: true });
-}
+  if (result.error) throw new ApiError("VALIDATION_FAILED", result.error, 400);
+  return { data: { verified: true } };
+});

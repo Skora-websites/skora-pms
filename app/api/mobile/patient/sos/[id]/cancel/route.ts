@@ -1,5 +1,6 @@
 import { cancelSos } from "@/lib/dispatch/actions";
-import { requirePatientActor, apiError, apiOk, csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
+import { requirePatientActor, withApi, ApiError, csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
+import { codeForStatus } from "@/lib/api/error-codes";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,9 @@ export const runtime = "nodejs";
  * Ownership is enforced inside the action: the row is updated only where the
  * request's patient_id matches the authenticated patient.
  */
-export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export const POST = withApi<
+  [{ params: Promise<{ id: string }> }]
+>(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   // CSRF (audit V4) — same convention as every other state-changing route in
   // this namespace. Native-app fetches carry no Origin header, so they pass
   // untouched; a browser POST from a foreign origin is refused before any
@@ -32,7 +35,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const requestId = Number(id);
   if (!Number.isInteger(requestId) || requestId <= 0) {
-    return apiError("Invalid request.", 400);
+    throw new ApiError("VALIDATION_FAILED", "Invalid request.", 400);
   }
 
   const statusFor: Record<string, number> = {
@@ -42,11 +45,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
   try {
     const result = await cancelSos(requestId);
-    if (result.error) return apiError(result.error, statusFor[result.error] ?? 400);
-    return apiOk({ cancelled: true });
+    if (result.error) {
+      throw new ApiError(codeForStatus(statusFor[result.error] ?? 400), result.error, statusFor[result.error] ?? 400);
+    }
+    return { data: { cancelled: true } };
   } catch (err) {
     const guarded = redirectError(err);
-    if (guarded) return apiError("Forbidden", guarded.status);
+    if (guarded) throw new ApiError(codeForStatus(guarded.status), "Forbidden", guarded.status);
     throw err;
   }
-}
+});

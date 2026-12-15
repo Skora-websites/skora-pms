@@ -12,12 +12,16 @@
  * Envelope: success `200 { "data": … }`, failure `{ "error": "<message>" }`
  * with a meaningful status — the same contract the `/api/mobile/**`
  * namespace already uses, so both clients share one response parser.
+ *
+ * Failure bodies additionally carry a machine-readable `code` and the
+ * request correlation id (`requestId`) — additive, see `ApiErrorBody` below.
  */
 
 // ── Response envelope ──────────────────────────────────────────────────────
 
 export type ApiOk<T> = { data: T };
-export type ApiErr = { error: string };
+/** Legacy failure shape; the additive fields arrive with the kernel. */
+export type ApiErr = { error: string; code?: ErrorCode; requestId?: string };
 
 // ── Entities ───────────────────────────────────────────────────────────────
 /**
@@ -134,7 +138,223 @@ export type ConcurrencyGuard = {
   expectedUpdatedAt?: string;
 };
 
-// ── Sync ───────────────────────────────────────────────────────────────────
+// ── Error envelope + stable codes (specs/api-platform) ─────────────
+
+/**
+ * The machine-readable error codes every failure response carries, next to
+ * the legacy human `error` string. MUST stay in lockstep with the backend
+ * registry `lib/api/error-codes.ts` — a backend unit test asserts parity, so
+ * adding a code on one side without the other fails the suite. Clients must
+ * treat an unknown code as "fall back to the `error` message".
+ */
+export const ERROR_CODES = [
+  "VALIDATION_FAILED",
+  "UNAUTHENTICATED",
+  "FORBIDDEN",
+  "NOT_FOUND",
+  "CONFLICT",
+  "RATE_LIMITED",
+  "INTERNAL",
+  "IDEMPOTENCY_CONFLICT",
+  "IDEMPOTENCY_REPLAYED",
+  "SOS_ACTIVE_EXISTS",
+  "SOS_STATE_REJECTED",
+  "SOS_NOT_FOUND",
+  "SOS_VERIFICATION_FAILED",
+  "APPOINTMENT_SLOT_TAKEN",
+  "APPOINTMENT_STATE_REJECTED",
+  "BILLING_INVALID",
+  "BILLING_LEDGER_REJECTED",
+  "CERTIFICATE_NOT_ISSUABLE",
+  "SUBSCRIPTION_EXPIRED",
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+/**
+ * Failure body: legacy `error` is unchanged; `code` + `requestId` are
+ * additive. `details` rides along ONLY on VALIDATION_FAILED (per-field
+ * zod issues).
+ */
+export type ApiErrorBody = {
+  error: string;
+  code: ErrorCode;
+  requestId: string;
+  details?: { path: string; message: string }[];
+};
+
+/**
+ * Pagination metadata under the success envelope.
+ *
+ * `PageMeta` — offset-style lists (page/pageSize/total).
+ * `CursorMeta` — keyset-cursor streams (chat, notifications, audit, SOS
+ * history, ticket messages): opaque cursor + hasMore; absent cursor means end.
+ */
+export type PageMeta = { page: number; pageSize: number; total: number };
+export type CursorMeta = { nextCursor: string | null; hasMore: boolean };
+
+/** Success envelope carrying optional pagination meta. */
+export type ApiOkMeta<T> = { data: T; meta?: PageMeta | CursorMeta };
+
+// ── Mobile-consumed response surfaces (SOS / appointments / billing) ─────
+
+/** POST /api/mobile/patient/sos/trigger → `{ data }`. */
+export type SosTriggerResponse = { requestId: number };
+
+/** POST /api/mobile/doctor/sos/{id}/accept → `{ data }` (otp issued once). */
+export type SosAcceptResponse = { accepted: true; otp: string; etaMinutes: number | null };
+
+/** POST /api/mobile/doctor/sos/{id}/arrived → `{ data }`. */
+export type SosArrivedResponse = { arrived: true };
+
+/** POST /api/mobile/doctor/sos/{id}/complete → `{ data }`. */
+export type SosCompleteResponse = { completed: true };
+
+/** POST /api/mobile/doctor/sos/{id}/decline → `{ data }`. */
+export type SosDeclineResponse = { declined: true };
+
+/** POST /api/mobile/doctor/sos/{id}/verify-otp → `{ data }`. */
+export type SosOtpVerifyResponse = { verified: true };
+
+/** POST /api/mobile/doctor/sos/location → `{ data }`. */
+export type SosLocationUpdateResponse = { updated: true };
+
+/** POST /api/mobile/patient/sos/{id}/cancel → `{ data }`. */
+export type SosCancelResponse = { cancelled: true };
+
+/** The patient's live SOS tracker (GET /api/mobile/patient/sos/status/{id}).
+ * Status vocabulary follows the `sosRequests.status` column; coordinate and
+ * money fields arrive as numbers (the route coerces the varchar columns). */
+export type SosTrackerResponse = {
+  id: number;
+  status: string;
+  complaint: string | null;
+  createdAt: string;
+  patientLatitude: number | null;
+  patientLongitude: number | null;
+  doctor: {
+    name: string | null;
+    /** Masked — the raw number never leaves the server (remediation S6). */
+    phone: string | null;
+    liveLatitude: number | null;
+    liveLongitude: number | null;
+    lastSeenAt: string | null;
+    caseStatus: string | null;
+  } | null;
+  etaMinutes: number | null;
+  distanceKm: string | null;
+  arrivedAt: string | null;
+  otpVerifiedAt: string | null;
+  rating: number | null;
+  billingId: number | null;
+  fare: number | null;
+  /** Present only once a doctor has claimed the case. */
+  otp?: string;
+  maskedCallAvailable: boolean;
+};
+
+/** One row of GET /api/mobile/patient/appointments (mirrors
+ * `getPatientAppointments`'s select — lib/queries/patient.ts). */
+export type PatientAppointmentRow = {
+  id: number;
+  date: string;
+  time: string;
+  caseType: string | null;
+  status: string;
+  doctorId: number;
+  doctorName: string;
+  doctorQualification: string | null;
+  patientString: string | null;
+  remarks: string | null;
+  clinicId: number | null;
+  clinicName: string | null;
+  clinicAddress: string | null;
+  clinicPhone: string | null;
+  clinicLatitude: string | null;
+  clinicLongitude: string | null;
+  consentType: string | null;
+  consentValue: string | null;
+  isConsentAccepted: boolean;
+};
+
+/** One row of the doctor panel's practice appointment list (mirrors
+ * `AppointmentRow` — lib/queries/doctor.ts). */
+export type PracticeAppointmentRow = {
+  id: number;
+  date: string;
+  time: string;
+  caseType: string;
+  status: string;
+  consentType: string | null;
+  consentFile: string | null;
+  patientId: number | null;
+  patientName: string;
+  patientString: string | null;
+  mobileNumber: string | null;
+  patientPhone: string | null;
+  bloodGroup: string | null;
+  bp: string | null;
+  weight: string | null;
+  height: string | null;
+  remarks: string | null;
+  note: string | null;
+  patientAddress?: string | null;
+  patientStreetAddress?: string | null;
+  patientCity?: string | null;
+  patientLatitude?: string | number | null;
+  patientLongitude?: string | number | null;
+  patientAllergies?: string | null;
+};
+
+/** GET /api/mobile/doctor/appointments → `{ data }` (page-clamped list). */
+export type PracticeAppointmentsResponse = {
+  rows: PracticeAppointmentRow[];
+  hasMore: boolean;
+  page: number;
+};
+
+/** One row of GET /api/mobile/patient/bills (mirrors `getPatientBills` —
+ * lib/queries/patient.ts). Money columns are decimal-as-string over JSON. */
+export type PatientBillRow = {
+  id: number;
+  billNumber: string;
+  totalAmount: string;
+  receivedAmount: string;
+  pendingAmount: string;
+  paymentMethod: string | null;
+  status: string;
+  billDate: string;
+  notes: string | null;
+  doctorName: string;
+  billingTypeName: string | null;
+};
+
+/** One row of GET /api/mobile/doctor/billing's `bills` (mirrors
+ * `getBillingOverview`'s select — lib/queries/doctor.ts). */
+export type PracticeBillRow = {
+  id: number;
+  billNumber: string;
+  patientId: number | null;
+  billingTypeId: number | null;
+  totalAmount: string;
+  receivedAmount: string;
+  pendingAmount: string;
+  paymentMethod: string | null;
+  status: string;
+  notes: string | null;
+  billDate: string;
+  createdAt: string;
+  patientName: string | null;
+};
+
+/** GET /api/mobile/doctor/billing → `{ data }`. */
+export type PracticeBillingOverviewResponse = {
+  bills: PracticeBillRow[];
+  billingTypes: Record<string, unknown>[];
+  patients: Record<string, unknown>[];
+};
+
+// ── Sync ───────────────────────────────────────────────────────────────
 
 /** `GET /api/v1/:entity/changes?since=<ISO>` — incremental pull. */
 export type ChangesResult<Row = Record<string, unknown>> = {

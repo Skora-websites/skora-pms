@@ -1,43 +1,57 @@
-import { getNotifications, markAsRead, markAllAsRead } from "@/app/doctor/notifications/actions";
-import { apiError, apiOk, redirectError, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { getNotificationsPage, markAsRead, markAllAsRead } from "@/app/doctor/notifications/actions";
+import { z } from "zod";
+import { withApi, ApiError, redirectError, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { parseBody } from "@/lib/api/validate";
+import { cursorMeta, parseCursorQuery } from "@/lib/api/pagination";
 
 export const runtime = "nodejs";
 
 /**
  * GET /api/mobile/doctor/notifications — the dashboard's in-app notifications.
  */
-export async function GET() {
+export const GET = withApi(async (request: Request) => {
   const user = await requireDoctorModule("dashboard");
   if (user instanceof Response) return user;
 
   try {
-    const notifications = await getNotifications();
-    return apiOk(notifications);
+    const cursorKey = parseCursorQuery(request);
+    const { rows, hasMore } = await getNotificationsPage(cursorKey?.id);
+    const meta = cursorMeta(rows.length + (hasMore ? 1 : 0), 50, rows[rows.length - 1]);
+    return { data: rows, meta };
   } catch (err) {
     const mapped = redirectError(err);
     if (mapped) return mapped;
-    return apiError("Could not load notifications", 500);
+    if (err instanceof ApiError) throw err; // kernel errors keep their code/status
+    // The specific message is kept (a generic 500 would lose it); the kernel
+    // adds the code + correlation id around it.
+    throw new ApiError("INTERNAL", "Could not load notifications", 500);
   }
-}
+});
 
 /**
  * POST /api/mobile/doctor/notifications — mark one or all doctor notifications as read.
  */
-export async function POST(req: Request) {
+export const POST = withApi(async (req: Request) => {
   const user = await requireDoctorModule("dashboard");
   if (user instanceof Response) return user;
 
   try {
-    const body = (await req.json().catch(() => ({}))) as { id?: number; all?: boolean };
+    const body = await parseBody(
+      req,
+      z.object({
+        id: z.coerce.number().int().positive().optional(),
+        all: z.boolean().optional(),
+      })
+    );
     if (body.all) {
       await markAllAsRead();
     } else if (body.id != null) {
       await markAsRead(Number(body.id));
     }
-    return apiOk({ success: true });
+    return { data: { success: true } };
   } catch (err) {
     const mapped = redirectError(err);
     if (mapped) return mapped;
-    return apiError("Could not mark notifications read", 500);
+    throw new ApiError("INTERNAL", "Could not mark notifications read", 500);
   }
-}
+});

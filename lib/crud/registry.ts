@@ -142,22 +142,34 @@ export const REGISTRY: Record<string, EntityConfig> = {
     filterColumns: ["doctorId", "patientId", "status"],
     ...doctorScoped(),
   },
-  consultationSymptoms: { table: schema.consultationSymptoms, ops: crud(STAFF), filterColumns: ["consultationId"] },
-  consultationExaminations: { table: schema.consultationExaminations, ops: crud(STAFF), filterColumns: ["consultationId"] },
-  consultationDiagnoses: { table: schema.consultationDiagnoses, ops: crud(STAFF), filterColumns: ["consultationId"] },
-  consultationLabTests: { table: schema.consultationLabTests, ops: crud(STAFF), filterColumns: ["consultationId"] },
-  consultationMedications: { table: schema.consultationMedications, ops: crud(STAFF), filterColumns: ["consultationId"] },
-  consultationPrescriptionUploads: { table: schema.consultationPrescriptionUploads, ops: crud(STAFF), filterColumns: ["consultationId"] },
+  // Consultation child rows (specs/domain-services — sensitive writes owned
+  // by domain services): the generic surface is READ-ONLY. The write-usage
+  // inventory (doc/audit/CRUD_WRITE_INVENTORY.md) found ZERO generic-write
+  // callers in either repo — symptoms/examinations/diagnoses/lab tests/
+  // medications/prescription uploads are created through the consultation
+  // flow, which enforces consultation linkage. A generic write here would
+  // bypass that linkage invariant.
+  consultationSymptoms: { table: schema.consultationSymptoms, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
+  consultationExaminations: { table: schema.consultationExaminations, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
+  consultationDiagnoses: { table: schema.consultationDiagnoses, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
+  consultationLabTests: { table: schema.consultationLabTests, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
+  consultationMedications: { table: schema.consultationMedications, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
+  consultationPrescriptionUploads: { table: schema.consultationPrescriptionUploads, ops: { list: STAFF, get: STAFF }, filterColumns: ["consultationId"] },
   appointmentConsultConsents: { table: schema.appointmentConsultConsents, ops: crud(STAFF), filterColumns: ["appointmentId"] },
   doctorConsultPdfs: { table: schema.doctorConsultPdfs, ops: crud(STAFF), filterColumns: ["doctorId"], ...doctorScoped() },
 
   // ── Patients (staff-managed; patient-role surfaces stay on /api/mobile) ─
-  patientVitals: { table: schema.patientVitals, ops: crud(STAFF), filterColumns: ["patientId"] },
+  // Vitals, patient messages and medical certificates are READ-ONLY on the
+  // generic surface (zero generic-write callers per the inventory): vitals
+  // and messages have dedicated flows, and certificates are issued only by
+  // the certificates domain service (lib/domains/certificates) — a generic
+  // write would mint an unverifiable clinical document.
+  patientVitals: { table: schema.patientVitals, ops: { list: STAFF, get: STAFF }, filterColumns: ["patientId"] },
   patientFamilyMembers: { table: schema.patientFamilyMembers, ops: crud(STAFF), filterColumns: ["patientId"] },
   patientInsurancePolicies: { table: schema.patientInsurancePolicies, ops: crud(STAFF), filterColumns: ["patientId"] },
   patientInsuranceClaims: { table: schema.patientInsuranceClaims, ops: crud(STAFF), filterColumns: ["patientId"] },
-  patientMessages: { table: schema.patientMessages, ops: crud(STAFF), filterColumns: ["patientId"] },
-  medicalCertificates: { table: schema.medicalCertificates, ops: crud(STAFF), filterColumns: ["patientId"] },
+  patientMessages: { table: schema.patientMessages, ops: { list: STAFF, get: STAFF }, filterColumns: ["patientId"] },
+  medicalCertificates: { table: schema.medicalCertificates, ops: { list: STAFF, get: STAFF }, filterColumns: ["patientId"] },
 
   // ── Lab & pharmacy masters ─────────────────────────────────────────────
   labTests: { table: schema.labTests, ops: crud(STAFF), searchColumns: ["name"] },
@@ -184,9 +196,13 @@ export const REGISTRY: Record<string, EntityConfig> = {
     filterColumns: ["doctorId", "patientId", "status"],
     ...doctorScoped(),
   },
-  billingLineItems: { table: schema.billingLineItems, ops: crud(STAFF), filterColumns: ["billingId"] },
-  ledgerTransactions: { table: schema.ledgerTransactions, ops: { list: OWNERS, get: OWNERS, create: OWNERS, update: OWNERS }, filterColumns: ["doctorId"] },
-  transactions: { table: schema.transactions, ops: { list: OWNERS, get: OWNERS, create: OWNERS, update: OWNERS }, filterColumns: ["doctorId"] },
+  // Line items, ledger rows and income transactions are MONEY (specs/
+  // domain-services): totals/GST/ledger post together inside the billing
+  // domain service — a generic write would desync the ledger. Zero generic-
+  // write callers per the inventory; the surface is read-only.
+  billingLineItems: { table: schema.billingLineItems, ops: { list: STAFF, get: STAFF }, filterColumns: ["billingId"] },
+  ledgerTransactions: { table: schema.ledgerTransactions, ops: { list: OWNERS, get: OWNERS }, filterColumns: ["doctorId"] },
+  transactions: { table: schema.transactions, ops: { list: OWNERS, get: OWNERS }, filterColumns: ["doctorId"] },
   incomeTypes: { table: schema.incomeTypes, ops: crud(OWNERS), searchColumns: ["name"] },
   expenseTypes: { table: schema.expenseTypes, ops: crud(OWNERS), searchColumns: ["name"] },
   billingTypes: { table: schema.billingTypes, ops: crud(OWNERS), searchColumns: ["name"] },
