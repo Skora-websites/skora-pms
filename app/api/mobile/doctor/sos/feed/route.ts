@@ -95,6 +95,10 @@ export async function GET() {
       patient: maskPatient(r.patientName),
       area: r.areaAddress,
       createdAt: r.createdAt,
+      // Real remaining window — the SAME clock the ttlCutoff above uses to
+      // drop stale offers, so the app's countdown matches when the offer
+      // actually leaves the feed instead of a hardcoded app-side number.
+      expiresInS: Math.max(0, Math.round((r.createdAt.getTime() - ttlCutoff.getTime()) / 1000)),
       payout: await payoutFor(r.offerClinicId ?? null, r.offerDistanceKm == null ? null : Number(r.offerDistanceKm)),
     });
   }
