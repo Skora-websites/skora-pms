@@ -168,6 +168,80 @@ export const deviceRegistrations = mysqlTable(
 export type DeviceRegistrationRow = typeof deviceRegistrations.$inferSelect;
 export type NewDeviceRegistrationRow = typeof deviceRegistrations.$inferInsert;
 
+/**
+ * Caregiver grants (specs/tenant-isolation; design D5; migration 0062): a
+ * patient (or guardian-of-record flow) grants a caregiver account scoped,
+ * REVOCABLE read access to designated record categories. Write access is
+ * never granted; revocation is a status update — the history stays queryable
+ * (MySQL is authoritative; no Redis grant state).
+ */
+export const caregiverGrants = mysqlTable(
+  "caregiver_grants",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    /** The caregiver account receiving the read grant. */
+    guardianUserId: bigint("guardian_user_id", { mode: "number" }).notNull(),
+    /** The patient whose records are shared. */
+    patientUserId: bigint("patient_user_id", { mode: "number" }).notNull(),
+    /** Record categories readable under the grant (design Open Question —
+    * starting set: appointments, prescriptions, reports, bills). */
+    categories: json("categories").notNull(),
+    status: mysqlEnum("status", ["active", "revoked"]).notNull().default("active"),
+    grantedByUserId: bigint("granted_by_user_id", { mode: "number" }),
+    grantedAt: datetime("granted_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+    revokedAt: datetime("revoked_at", { fsp: 3 }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (t) => [
+    uniqueIndex("caregiver_grants_pair_unique").on(t.guardianUserId, t.patientUserId),
+    index("caregiver_grants_patient_idx").on(t.patientUserId),
+    index("caregiver_grants_status_idx").on(t.status),
+  ]
+);
+
+export type CaregiverGrantRow = typeof caregiverGrants.$inferSelect;
+export type NewCaregiverGrantRow = typeof caregiverGrants.$inferInsert;
+
+/**
+ * Cross-clinic record share grants (specs/tenant-isolation; design D5;
+ * migration 0062): a treating clinician reads a patient's designated
+ * categories at ANOTHER clinic, valid only with the patient's recorded
+ * consent or under the narrowly-scoped emergency exception (basis), and
+ * always time-boxed. origin_clinic_id is a soft reference to
+ * doctor_clinics (no FK — clinic rows rotate; a share grant must not
+ * cascade away with them).
+ */
+export const recordShareGrants = mysqlTable(
+  "record_share_grants",
+  {
+    id: bigint("id", { mode: "number" }).autoincrement().primaryKey(),
+    originDoctorId: bigint("origin_doctor_id", { mode: "number" }).notNull(),
+    originClinicId: bigint("origin_clinic_id", { mode: "number" }),
+    receivingDoctorId: bigint("receiving_doctor_id", { mode: "number" }).notNull(),
+    patientUserId: bigint("patient_user_id", { mode: "number" }).notNull(),
+    /** Record categories readable under the share. */
+    categories: json("categories").notNull(),
+    /** Reference to the patient's recorded consent (consent flow artifact). */
+    consentRef: varchar("consent_ref", { length: 255 }),
+    basis: mysqlEnum("basis", ["consent", "emergency"]).notNull().default("consent"),
+    status: mysqlEnum("status", ["active", "expired", "revoked"]).notNull().default("active"),
+    validFrom: datetime("valid_from", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+    validUntil: datetime("valid_until", { fsp: 3 }).notNull(),
+    createdByUserId: bigint("created_by_user_id", { mode: "number" }),
+    createdAt: datetime("created_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+    updatedAt: datetime("updated_at", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
+  },
+  (t) => [
+    index("record_share_grants_receiving_idx").on(t.receivingDoctorId, t.patientUserId),
+    index("record_share_grants_patient_idx").on(t.patientUserId),
+    index("record_share_grants_status_idx").on(t.status, t.validUntil),
+  ]
+);
+
+export type RecordShareGrantRow = typeof recordShareGrants.$inferSelect;
+export type NewRecordShareGrantRow = typeof recordShareGrants.$inferInsert;
+
 export const cache = mysqlTable("cache", {
   key: varchar("key", { length: 255 }).primaryKey(),
   value: mediumtext("value").notNull(),

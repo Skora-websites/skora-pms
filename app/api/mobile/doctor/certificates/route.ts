@@ -37,7 +37,10 @@ export async function GET(req: NextRequest) {
  * "issued" document.
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["doctor", "admin", "manager"]);
+  // Certificates are CLINICAL content (specs/sensitive-operations): issuing
+  // is a doctor-granted authority — admin/manager tiers read (GET) but never
+  // issue. The matrix marks this area clinical for exactly this rule.
+  const user = await requireApiRole(["doctor"]);
   if (user instanceof Response) return user;
 
   let body: Record<string, unknown>;

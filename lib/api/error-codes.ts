@@ -26,6 +26,12 @@ export const ERROR_CODES = [
   "RATE_LIMITED",
   "INTERNAL",
 
+  // ── Authorization (specs/authz-core) ──────────────────────
+  /** The caller's role holds no authority over this area/operation. */
+  "AUTHZ_ROLE_DENIED",
+  /** The caller's role is fine but the object lies outside their resolved scope. */
+  "AUTHZ_SCOPE_DENIED",
+
   // ── Idempotency ────────────────────────────────────────────────────
   /** Same idempotency key replayed with a different payload. */
   "IDEMPOTENCY_CONFLICT",
@@ -80,6 +86,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   SOS_STATE_REJECTED: 409,
   SOS_NOT_FOUND: 404,
   SOS_VERIFICATION_FAILED: 403,
+  AUTHZ_ROLE_DENIED: 403,
+  AUTHZ_SCOPE_DENIED: 404,
   APPOINTMENT_SLOT_TAKEN: 409,
   APPOINTMENT_STATE_REJECTED: 409,
   BILLING_INVALID: 400,

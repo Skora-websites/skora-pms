@@ -155,6 +155,8 @@ export const ERROR_CODES = [
   "CONFLICT",
   "RATE_LIMITED",
   "INTERNAL",
+  "AUTHZ_ROLE_DENIED",
+  "AUTHZ_SCOPE_DENIED",
   "IDEMPOTENCY_CONFLICT",
   "IDEMPOTENCY_REPLAYED",
   "SOS_ACTIVE_EXISTS",
@@ -386,6 +388,21 @@ export type DeviceRegistrationResponse = {
   registered: true;
   deviceId: string;
   attestationState: "none" | "play_integrity" | "app_attest";
+};
+
+// ── Authorization / UI parity (specs/ui-permission-parity) ────────────
+
+/** One capability area's granted operations (generated from the SAME matrix
+ * the enforcement layer reads — specs/ui-permission-parity). */
+export type PermissionAreaAnswer = {
+  area: string;
+  operations: string[];
+};
+
+/** GET /api/mobile/me/permissions → `{ data }`. */
+export type MyPermissionsResponse = {
+  role: string;
+  areas: PermissionAreaAnswer[];
 };
 
 // ── Sync ───────────────────────────────────────────────────────────────
