@@ -49,7 +49,11 @@ export async function GET(request: NextRequest) {
     })
     .from(users)
     .where(and(...conds))
-    .orderBy(desc(users.createdAt));
+    .orderBy(desc(users.createdAt))
+    // Hard cap (audit run-1 hardening): the export was unbounded. 10,000
+    // covers any real practice roster while bounding a runaway query; the
+    // audit row below reports the capped count.
+    .limit(10000);
 
   // F-19: bulk PHI exports are audited — who exported how many records, with
   // which filters. Fire-and-forget, matching the other exporters.

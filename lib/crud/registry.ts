@@ -47,9 +47,13 @@ export type CrudCtx = {
  * (`resolvePracticeDoctorId` + `listDoctorIdsFor`) — never a client-supplied
  * clinic/doctor id.
  */
-function scopedToPractice(column: string) {
+function scopedToPractice(column: "doctorId") {
   return async (ctx: CrudCtx): Promise<SQL[]> => {
     if (ctx.doctorIds.length === 0) return [];
+    // The only sql.raw in the codebase: the argument is a compile-time union
+    // (audit run-1 hardening) so an arbitrary string can never reach the
+    // interpolated identifier — a new scoped column must widen this union
+    // deliberately, at which point prefer passing the Drizzle column object.
     return [inArray(sql.raw(`\`${snake(column)}\``), ctx.doctorIds)];
   };
 }
@@ -83,7 +87,7 @@ export type EntityConfig = {
   overrides?: Record<string, any>;
 };
 
-const doctorScoped = (column = "doctorId") => ({ scope: scopedToPractice(column) });
+const doctorScoped = (column: "doctorId" = "doctorId") => ({ scope: scopedToPractice(column) });
 
 /**
  * The registry itself. Grouped by domain so review is easy; the roles chosen
