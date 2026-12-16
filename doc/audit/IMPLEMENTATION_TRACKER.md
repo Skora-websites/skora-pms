@@ -155,3 +155,60 @@ Implemented: 2026-12-16. Repos touched: `skoracare_old` (backend/web) + `skora-m
    page; other shells reuse the same endpoints but no separate page was added.
 4. **Route-level integration tests**: unchanged limitation — route modules cannot import under the
    runner; guard semantics pinned via source assertions + DB-backed tests + live-curl smoke.
+
+---
+
+# Implementation Tracker — implement-complete-rbac-and-tenant-isolation
+
+Change: `implement-complete-rbac-and-tenant-isolation` (OpenSpec, C:\skora-mobile\openspec)
+Implemented: 2026-12-15/16. Repos touched: `skoracare_old` (backend/web) + `skora-mobile` (mobile parity).
+Commits: `7db03e4` (authz core + grants + me/permissions), `7102176` (RBAC enforcement + tenant isolation
+across routes, services and CRUD), plus the grant-lifecycle/parity completion in this session.
+
+## Delivered
+
+- **Authz core** (`lib/authz/`): matrix (role × capability-area × operation for all six roles,
+  mirrored from existing behavior), `authorize.ts` (decision API + caller context), `objects.ts`
+  (per-entity ownership resolvers incl. caregiver/share edges), `http.ts` (`authorizeFloor` /
+  `authorizeObject` request wrappers with fail-closed scope + audit), `scope.ts`, `fields.ts`
+  (field-level redaction, AUTHZ_FIELD_DENIED), `route-map.ts` (all 123 routes classified; CI audit
+  in enforce mode), `web.ts` (`webPermissionAnswer`/`webMay`), `probe-report.ts` (cross-boundary
+  refusal series + probing heuristic).
+- **Migration 0062** (`caregiver_grants`, `record_share_grants`) + **0063** (share grants gain the
+  `pending_consent` state — a doctor's request is inert until the patient consents).
+- **Grant lifecycle endpoints**: `/api/mobile/patient/caregivers` (patient self-service grant/list/
+  immediate-revoke, idempotent) and `/api/mobile/record-shares` (doctor request → patient consent →
+  active → expiry/revocation; party-scoped so the id space is not an oracle).
+- **Enforcement wired across surfaces**: SOS lifecycle routes, documents/downloads, CRUD registry
+  (every entity mapped to a capability area; can() intersects with the matrix; deny-by-default for
+  undeclared entities; referenceRoleId PUT-immutable), consultation/prescription/refill/certificate
+  write authority (certificate ISSUE endpoint narrowed to doctor-only — fixed a real gap), financial
+  writes pinned to requireWriteScope, patient ownership predicates in-query on every id-addressed
+  patient route.
+- **UI parity**: mobile `src/api/permissions.ts` + `use-permissions.ts` (fail-closed) wired into the
+  refills decision controls; web `webMay` wired into the doctor AND admin billing surfaces (edit/
+  delete controls render from the server's answer); negative suite pins hidden-control-is-not-security.
+- **Negative authorization suite**: `negative-authorization.test.ts` (13 DB-backed cases — structural
+  floor, module gate, fail-closed normalization, patient ownership, staff scope, caregiver/share
+  edges, clinical structure, SOS), `crud-escalation.test.ts`, `registry-matrix.test.ts`,
+  `grant-lifecycle.test.ts`, `probe-report.test.ts`, `document-clearance`, `financial-authority`,
+  `clinical-authority`, `authorize`, `matrix`, `objects`, `http`, `fields`, `scope`, `web-parity`.
+
+## Verification gates (final)
+
+| Gate | Result |
+| --- | --- |
+| Backend tsc / run-tests / check-actions / inventory / migrate / db-schema | PASS / 393 tests, 392 pass, 0 fail, 1 honest skip / 151 actions guarded / 123 routes / 63 migrations / PASS |
+| Mobile tsc / tests / eslint | PASS / 41 pass, 0 fail / 0 errors |
+| openspec validate | PASS (change + specs) |
+
+## Known limitations (reported, not hidden)
+
+1. **Manual smoke pending**: on-device exercise of the caregiver/share flows and the billing parity
+   surfaces needs hardware/staging not available here.
+2. **Share consent surface in the app**: the patient consent PATCH exists as an API; a dedicated
+   share-decision screen in the patient shell is a follow-up UI task (the API is the contract).
+3. **Matrix review before strict rollout**: the matrix mirrors current behavior; the owner should
+   review the financial + clinical write cells (tasks.md 5.3 note) before tightening anything.
+4. **Emergency cross-clinic grants**: the grant rows support basis='emergency' but no flow creates
+   them yet — deliberately deferred until the operator defines the emergency-reading policy.

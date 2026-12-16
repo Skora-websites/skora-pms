@@ -34,3 +34,16 @@ export async function webPermissionAnswer(
   });
   return permissionAnswer(caller.role, caller.grantedModules);
 }
+
+/** The one-question form panels use while rendering action controls
+ * (specs/ui-permission-parity): may THIS user perform THIS operation? The
+ * same matrix + grants the routes enforce — object scope is resolved per
+ * record by the routes themselves. */
+export async function webMay(
+  user: CurrentUser,
+  area: CapabilityArea,
+  operation: AuthzOperation
+): Promise<boolean> {
+  const answer = await webPermissionAnswer(user);
+  return (answer[area] ?? []).includes(operation);
+}

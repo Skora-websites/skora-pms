@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { requireAdminTier } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
+import { webMay } from "@/lib/authz/web";
 import { getBillingOverview, getDoctorPatients } from "@/lib/queries/doctor";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { BillForm } from "@/app/doctor/billing/bill-form";
@@ -17,8 +18,14 @@ export const metadata: Metadata = { title: "Patient Billing · Business" };
  * doctor billing actions enforce the write scope server-side.
  */
 export default async function AdminBillingPage() {
-  await requireAdminTier("/admin/billing");
+  const user = await requireAdminTier("/admin/billing");
   const scope = await getBusinessScope();
+  // specs/ui-permission-parity: the same server answer the write routes
+  // enforce drives the row controls here too.
+  const [canEditBill, canDeleteBill] = await Promise.all([
+    webMay(user.user, "billing", "update"),
+    webMay(user.user, "billing", "delete"),
+  ]);
 
   const [overview, patients] = await Promise.all([
     getBillingOverview(scope.doctorIds),
@@ -87,7 +94,7 @@ export default async function AdminBillingPage() {
               Bills created here or at your clinics will appear in this list.
             </div>
           ) : (
-            <BillTable bills={bills} billingTypes={billingTypes} />
+            <BillTable bills={bills} billingTypes={billingTypes} canEdit={canEditBill} canDelete={canDeleteBill} />
           )}
         </div>
       </div>

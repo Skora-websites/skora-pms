@@ -11,6 +11,7 @@ import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { BillForm } from "./bill-form";
 import { BillTable } from "./bill-table";
 import { BillCards } from "./bill-cards";
+import { webMay } from "@/lib/authz/web";
 import { BillingTypesManager } from "./billing-types-manager";
 import { formatINR } from "@/lib/utils";
 
@@ -18,6 +19,13 @@ export const metadata: Metadata = { title: "Patient Billing · Doctor" };
 
 export default async function BillingPage() {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the action controls render from the SERVER's
+  // permission answer (the same matrix the write routes enforce) — a caller
+  // without billing-edit/delete sees read-only rows, never dead buttons.
+  const [canEditBill, canDeleteBill] = await Promise.all([
+    webMay(user, "billing", "update"),
+    webMay(user, "billing", "delete"),
+  ]);
   const doctorId = resolvePracticeDoctorId(user);
   // Owner doctors + receptionists see practice bills; a member doctor sees
   // strictly their own.
@@ -66,11 +74,15 @@ export default async function BillingPage() {
                 <BillTable
                   bills={bills}
                   billingTypes={billingTypes.map((t) => ({ id: t.id, name: t.name, defaultAmount: t.defaultAmount }))}
+                  canEdit={canEditBill}
+                  canDelete={canDeleteBill}
                 />
               </div>
               <BillCards
                 bills={bills}
                 billingTypes={billingTypes.map((t) => ({ id: t.id, name: t.name, defaultAmount: t.defaultAmount }))}
+                canEdit={canEditBill}
+                canDelete={canDeleteBill}
               />
             </>
           )}

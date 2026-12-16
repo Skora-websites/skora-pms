@@ -225,7 +225,9 @@ export const recordShareGrants = mysqlTable(
     /** Reference to the patient's recorded consent (consent flow artifact). */
     consentRef: varchar("consent_ref", { length: 255 }),
     basis: mysqlEnum("basis", ["consent", "emergency"]).notNull().default("consent"),
-    status: mysqlEnum("status", ["active", "expired", "revoked"]).notNull().default("active"),
+    status: mysqlEnum("status", ["active", "expired", "revoked", "pending_consent"])
+      .notNull()
+      .default("active"),
     validFrom: datetime("valid_from", { fsp: 3 }).notNull().default(sql`CURRENT_TIMESTAMP(3)`),
     validUntil: datetime("valid_until", { fsp: 3 }).notNull(),
     createdByUserId: bigint("created_by_user_id", { mode: "number" }),

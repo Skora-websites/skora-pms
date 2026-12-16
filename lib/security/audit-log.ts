@@ -24,6 +24,11 @@ import { getClientIp } from "@/lib/security/ip";
 // ── Types ───────────────────────────────────────────────────────────
 
 export type AuditAction =
+  | "caregiver_grant_updated"
+  | "caregiver_grant_revoked"
+  | "share_grant_requested"
+  | "share_grant_consented"
+  | "share_grant_revoked"
   | "authz_denied"
   | "authz_grant_used"
   | "reauth_succeeded"

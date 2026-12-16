@@ -116,6 +116,14 @@ export const ROUTE_MAP: Record<string, RouteAuth> = {
   "mobile/patient/lab-tests/book": { kind: "area", area: "test-bookings" },
   "mobile/patient/medical-profile": { kind: "area", area: "profile" },
   "mobile/patient/notifications": { kind: "area", area: "notifications" },
+  // Caregiver grant management: patient self-service over their OWN grants
+  // (the floor is patients/read; the route additionally requires the patient
+  // role). Subsequent data reads ride the grant edge in the object layer.
+  "mobile/patient/caregivers": { kind: "area", area: "patients" },
+  // Cross-clinic share lifecycle: doctor requests (patients/read), the
+  // patient decides/revokes (own grant rows), the receiving doctor reads
+  // through the share edge (specs/tenant-isolation).
+  "mobile/record-shares": { kind: "area", area: "patients" },
   "mobile/patient/prescriptions": { kind: "area", area: "prescriptions" },
   "mobile/patient/prescriptions/refills": { kind: "area", area: "refills" },
   "mobile/patient/queue/[id]": { kind: "area", area: "schedule" },

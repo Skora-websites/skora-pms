@@ -27,9 +27,13 @@ type BillingType = { id: number; name: string; defaultAmount: string | null };
 export function BillTable({
   bills,
   billingTypes,
+  canEdit,
+  canDelete,
 }: {
   bills: Bill[];
   billingTypes: BillingType[];
+  canEdit: boolean;
+  canDelete: boolean;
 }) {
   const [editing, setEditing] = useState<Bill | null>(null);
 
@@ -74,15 +78,20 @@ export function BillTable({
                     >
                       <FileDown className="h-4 w-4" />
                     </a>
-                    <button
-                      type="button"
-                      onClick={() => setEditing(b)}
-                      title="Edit bill"
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </button>
-                    <DeleteBillButton billId={b.id} />
+                    {/* specs/ui-permission-parity: the controls render from the
+                    server's permission answer — a caller without the
+                    billing-edit/delete authority sees read-only rows. */}
+                    {canEdit ? (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(b)}
+                        title="Edit bill"
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                    ) : null}
+                    {canDelete ? <DeleteBillButton billId={b.id} /> : null}
                   </div>
                 </td>
               </tr>

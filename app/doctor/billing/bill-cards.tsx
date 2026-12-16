@@ -31,9 +31,13 @@ type BillingType = { id: number; name: string; defaultAmount: string | null };
 export function BillCards({
   bills,
   billingTypes,
+  canEdit,
+  canDelete,
 }: {
   bills: Bill[];
   billingTypes: BillingType[];
+  canEdit: boolean;
+  canDelete: boolean;
 }) {
   const [editing, setEditing] = useState<Bill | null>(null);
 
@@ -78,13 +82,14 @@ export function BillCards({
               </a>
               <button
                 type="button"
-                onClick={() => setEditing(b)}
+                onClick={canEdit ? () => setEditing(b) : undefined}
+                disabled={!canEdit}
                 title="Edit"
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
               >
                 <Pencil className="h-4 w-4" />
               </button>
-              <DeleteBillButton billId={b.id} />
+              {canDelete ? <DeleteBillButton billId={b.id} /> : null}
             </div>
           </div>
         ))}
