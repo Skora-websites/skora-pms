@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSlotBoard } from "@/lib/queries/available-slots";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { db, schema } from "@/lib/db";
 import { and, eq } from "drizzle-orm";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -24,8 +25,10 @@ export const runtime = "nodejs";
  * (non-enveloped) body the web client expects.
  */
 export async function GET(request: NextRequest) {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "schedule", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = request.nextUrl;
   const doctorId = Number(searchParams.get("doctor_id"));

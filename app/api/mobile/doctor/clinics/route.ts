@@ -1,7 +1,8 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { doctorClinics, clinicDoctors, appointments } from "@/lib/db/schema";
-import { apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,10 @@ export const runtime = "nodejs";
  * along with today's appointment and queue statistics per clinic.
  */
 export async function GET() {
-  const doctor = await requireDoctorActor();
+  const doctor = await requireMobileUser();
   if (doctor instanceof Response) return doctor;
+  const gate = await authorizeFloor(doctor, "schedule", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   // 1. Find all clinic IDs where doctor is primary owner or affiliated doctor
   const ownedClinics = await db

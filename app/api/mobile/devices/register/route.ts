@@ -1,8 +1,9 @@
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
 import { registerDevice } from "@/lib/auth/device-trust";
 import { z } from "zod";
 import { parseBody } from "@/lib/api/validate";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -26,8 +27,10 @@ const registerSchema = z.object({
 export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
-  const user = await requireApiRole(["patient", "doctor", "admin", "manager", "receptionist"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   const body = await parseBody(request, registerSchema);
   const { attestationState } = await registerDevice({

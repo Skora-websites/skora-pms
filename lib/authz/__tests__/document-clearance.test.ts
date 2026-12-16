@@ -37,31 +37,34 @@ const PINS: Pin[] = [
   {
     label: "billing PDF download",
     file: join(appApi, "doctor", "billing", "[id]", "pdf", "route.ts"),
-    guard: /requireApiPermission\(\s*\[\s*"doctor",\s*"receptionist",\s*"admin",\s*"manager"\s*\],\s*"billing"\s*\)/,
+    // Migrated: the decision function (module gate via the matrix + object scope).
+    guard: /authorizeObject\(user, "billing", "read", "bill",/,
     scope: /inArray\(billings\.doctorId,/,
   },
   {
     label: "income-expense attachment download",
     file: join(appApi, "doctor", "income-expense", "[id]", "file", "route.ts"),
-    guard: /requireApiPermission\(/,
+    guard: /authorizeObject\(user, "ledger", "read", "document",/,
     scope: /allowedUserIds\.includes|inArray\(transactions\.userId/,
   },
   {
     label: "test-booking report download (staff side)",
     file: join(appApi, "doctor", "test-bookings", "[id]", "report", "route.ts"),
-    guard: /requireApiPermission\(\s*\[\s*"doctor",\s*"receptionist",\s*"admin",\s*"manager"\s*\],\s*"test-booking"\s*\)/,
+    guard: /authorizeObject\(user, "test-bookings", "read", "test-booking",/,
     scope: /inArray\(testBookings\.doctorId, doctorIds\)/,
   },
   {
     label: "patient test-report download (patient side)",
     file: join(appApi, "patient", "test-reports", "[id]", "route.ts"),
-    guard: /requireApiRole\(\["patient"\]\)/,
+    guard: /authorizeObject\(user, "test-bookings", "read", "test-booking",/,
     scope: /eq\(testBookings\.patientId, user\.id\)/,
   },
   {
     label: "patient photo download",
     file: join(appApi, "doctor", "patients", "[id]", "photo", "route.ts"),
-    guard: /requireApiPermission\(\s*\[\s*"doctor",\s*"receptionist"\s*\],\s*"registrations"\s*\)/,
+    // Migrated: the decision function (matrix floor + object scope); the
+    // ensurePatientOfDoctor ownership predicate stays as the row lookup.
+    guard: /authorizeObject\(user, "patients", "read", "patient",/,
     scope: /ensurePatientOfDoctor\(/,
   },
 ];

@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, patientFamilyMembers } from "@/lib/db/schema";
-import { apiError, apiOk, csrfGuard, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -23,8 +24,10 @@ export interface FamilyMemberPayload {
  * Returns the authenticated patient's saved family dependents.
  */
 export async function GET() {
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
+  const gate = await authorizeFloor(actor, "profile", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   let familyMembers: FamilyMemberPayload[] = [];
 
@@ -101,8 +104,10 @@ export async function POST(request: Request) {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
+  const gate = await authorizeFloor(actor, "profile", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: unknown;
   try {

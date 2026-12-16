@@ -1,11 +1,12 @@
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sosOffers, sosRequests, users, sosCases, billings } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { maskPatient } from "@/lib/dispatch/geo";
 import { computeSosFare, getSosSettingsForClinic } from "@/lib/dispatch/settings";
 import { SOS_TTL_MIN } from "@/lib/config";
 import { apiError, apiOk } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -29,10 +30,12 @@ export const runtime = "nodejs";
  * and not this feed is what wakes a doctor.
  */
 export async function GET() {
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
   }
+  const gate = await authorizeFloor(user, "sos", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = user.id;
 
   // The TTL bound — a broadcast older than this is already expired, so a

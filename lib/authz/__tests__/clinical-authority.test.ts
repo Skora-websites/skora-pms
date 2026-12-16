@@ -49,7 +49,12 @@ test("the EMR submission endpoint is doctor-only", () => {
     join(appApi, "mobile", "doctor", "sos", "[id]", "emr", "route.ts"),
     "utf8"
   );
-  assert.ok(/requireDoctorActor\(\)/.test(source), "EMR writes must gate on the doctor actor");
+  // The route reaches the decision function (matrix floor: doctor-only sos
+  // writes); the dedicated dispatch flow stays authoritative underneath.
+  assert.ok(
+    /authorizeFloor\(\s*actor,\s*"sos",\s*"update"\s*\)/.test(source),
+    "EMR writes must gate through the authorization wrapper"
+  );
 });
 
 test("the mobile certificate ISSUE endpoint is doctor-only (the read stays tier-wide)", () => {
@@ -59,13 +64,13 @@ test("the mobile certificate ISSUE endpoint is doctor-only (the read stays tier-
   );
   const postBlock = source.slice(source.indexOf("export async function POST"));
   assert.ok(
-    /requireApiRole\(\["doctor"\]\)/.test(postBlock),
-    "issuing a certificate is clinical content — doctor-only"
+    /authorizeFloor\(user, "certificates", "create"\)/.test(postBlock),
+    "issuing a certificate is clinical content — doctor-only via the matrix"
   );
   const getBlock = source.slice(source.indexOf("export async function GET"), source.indexOf("export async function POST"));
   assert.ok(
-    /requireApiRole\(\["doctor", "admin", "manager"\]\)/.test(getBlock),
-    "the read surface keeps its tier-wide guard"
+    /authorizeFloor\(user, "certificates", "list"\)/.test(getBlock),
+    "the read surface gates through the matrix (tier cells decide)"
   );
 });
 

@@ -2,7 +2,7 @@ import { and, asc, eq, gt, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { appointments, consultations, messages, testBookings, users } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiError, apiOk, csrfGuard, anchorDoctorId } from "@/app/api/mobile/_helpers";
 import {
   getOrCreateDirectRoom,
@@ -12,6 +12,7 @@ import {
 import { cursorMeta } from "@/lib/api/pagination";
 import { parseQuery } from "@/lib/api/validate";
 import { z } from "zod";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -22,10 +23,12 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ patientId: string }> }
 ) {
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
   }
+  const gate = await authorizeFloor(user, "chat", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { patientId: patientIdStr } = await params;
   const patientId = Number(patientIdStr);
@@ -123,7 +126,7 @@ export async function POST(
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
   }

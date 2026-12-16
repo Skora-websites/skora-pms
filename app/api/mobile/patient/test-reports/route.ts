@@ -1,5 +1,6 @@
 import { getPatientTestBookings } from "@/lib/queries/patient";
-import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -14,8 +15,10 @@ export const runtime = "nodejs";
  * `POST /api/patient/test-reports/[id]/summarize` per row's `id`.
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "test-bookings", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const bookings = await getPatientTestBookings(user.id);
   return apiOk(bookings);

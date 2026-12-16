@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -17,11 +18,10 @@ export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
   // Module permission matches the /doctor/test-bookings page (audit F-01);
   // admin tier keeps its business-scope branch, owner bypasses.
-  const user = await requireApiPermission(
-    ["doctor", "receptionist", "admin", "manager"],
-    "test-booking"
-  );
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "test-bookings", "read");
+  if (!gate.ok) return denialResponse(gate);
   const isAdminTier = user.role === "admin" || user.role === "manager";
   const ownerIds = isAdminTier
     ? (await getBusinessScope()).doctorIds

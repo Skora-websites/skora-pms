@@ -3,8 +3,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { db } from "@/lib/db";
 import { consultationPrescriptionUploads, users } from "@/lib/db/schema";
-import { apiError, apiOk, csrfGuard, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
 import { sniffDocument, STORAGE_DIR } from "@/lib/utils/uploads";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -64,8 +65,10 @@ function parseMeta(notes: string | null, fallbackDate: Date): DocumentMeta {
  * GET /api/mobile/patient/documents — list patient's uploaded external health records.
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "documents", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const rows = await db
     .select({
@@ -109,8 +112,10 @@ export async function GET() {
  * Accepts both application/json (with base64 file) and multipart/form-data.
  */
 export async function POST(request: Request) {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "documents", "create");
+  if (!gate.ok) return denialResponse(gate, request);
 
   const csrf = csrfGuard(request);
   if (csrf) return csrf;

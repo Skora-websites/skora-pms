@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { OLAMAPS_API_KEY, OLAMAPS_ALLOWED_ORIGIN, OLAMAPS_TIMEOUT_MS } from "@/lib/config";
 import { getOlaAccessToken, mapOlaDirectionsToOsrm, olaAuthMode } from "@/lib/routing/olamaps";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ export const runtime = "nodejs";
  * always gets a parseable body.
  */
 export async function GET(request: Request) {
-  const user = await requireApiRole(["doctor", "patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     // Match the mobile envelope conventions for auth failures.
     const status = user.status;
@@ -34,6 +35,8 @@ export async function GET(request: Request) {
       { status },
     );
   }
+  const gate = await authorizeFloor(user, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   if (!OLAMAPS_API_KEY) {
     return NextResponse.json(

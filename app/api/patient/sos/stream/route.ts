@@ -1,5 +1,6 @@
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { subscribePatient } from "@/lib/dispatch/hub";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,8 +18,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   // Patient-only by role. Ownership of any given request is enforced by the
   // status endpoint this nudges the client toward.
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

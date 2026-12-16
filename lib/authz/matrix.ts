@@ -67,7 +67,11 @@ export type CapabilityArea =
   | "support"
   | "shop"
   | "staff-admin"
-  | "business-settings";
+  | "business-settings"
+  | "profile"
+  | "content"
+  | "masters"
+  | "refills";
 
 /** A role's structural authority over one area. */
 export type AreaGrant = {
@@ -113,8 +117,9 @@ const BASE: Partial<Record<AuthzRole, Partial<Record<CapabilityArea, AreaGrant>>
     billing: { ops: AUTHZ_OPERATIONS, financial: true },
     ledger: { ops: AUTHZ_OPERATIONS, financial: true },
     documents: { ops: AUTHZ_OPERATIONS },
-    sos: { ops: ["list", "read"] },
-    chat: { ops: ["list", "read"] },
+    sos: { ops: AUTHZ_OPERATIONS },
+    chat: { ops: AUTHZ_OPERATIONS },
+    masters: { ops: AUTHZ_OPERATIONS },
     notifications: { ops: ["list", "read"] },
     support: { ops: AUTHZ_OPERATIONS },
     shop: { ops: AUTHZ_OPERATIONS },
@@ -186,10 +191,21 @@ export const MATRIX: Record<CapabilityArea, Partial<Record<AuthzRole, AreaGrant>
     patient: { ops: ["list", "read", "create", "update", "delete"], selfOnly: true },
     ...gatedStaff("appointments"),
   },
-  schedule: gatedStaff("schedule"),
-  "follow-ups": gatedStaff("follow-ups"),
+  schedule: {
+    // Slot availability is booking-prerequisite data, not a patient-owned
+    // record — the patient reads it unscoped (no selfOnly), writes nothing.
+    patient: { ops: ["read"] },
+    ...gatedStaff("schedule"),
+  },
+  "follow-ups": {
+    patient: { ops: ["list", "read"], selfOnly: true },
+    ...gatedStaff("follow-ups"),
+  },
   "home-visits": gatedStaff("home-visits"),
-  "test-bookings": gatedStaff("test-bookings"),
+  "test-bookings": {
+    patient: { ops: ["list", "read", "create"], selfOnly: true },
+    ...gatedStaff("test-bookings"),
+  },
   // Consultations (the encounter record carrying prescriptions/notes):
   // writes are doctor-granted; manager/admin read-only — saveConsultation
   // refuses every non-doctor today.
@@ -198,16 +214,26 @@ export const MATRIX: Record<CapabilityArea, Partial<Record<AuthzRole, AreaGrant>
   },
   prescriptions: {
     doctor: CLINICAL_STRUCTURAL.prescriptions!,
+    // The patient reads their OWN prescriptions (selfOnly — the object
+    // layer binds the read to the owning patient). Refill REQUESTS are
+    // their own area (`refills`) — prescription CONTENT writes stay
+    // doctor-structural.
+    patient: { ops: ["list", "read"], selfOnly: true },
+    // Front-desk and oversight READS mirror the generic surface's readOnly
+    // staff access; writes stay doctor-structural.
+    receptionist: { ops: ["list", "read"] },
     manager: { ops: ["list", "read"] },
     admin: { ops: ["list", "read"] },
   },
   "clinical-notes": {
     doctor: CLINICAL_STRUCTURAL["clinical-notes"]!,
+    receptionist: { ops: ["list", "read"] },
     manager: { ops: ["list", "read"] },
     admin: { ops: ["list", "read"] },
   },
   certificates: {
     doctor: CLINICAL_STRUCTURAL.certificates!,
+    receptionist: { ops: ["list", "read"] },
     manager: { ops: ["list", "read"] },
     admin: { ops: ["list", "read"] },
   },
@@ -219,26 +245,33 @@ export const MATRIX: Record<CapabilityArea, Partial<Record<AuthzRole, AreaGrant>
   },
   documents: {
     // Documents ride the owning object's area clearance + category rules
-    // (specs/object-access); the matrix grants the read/list ops only.
-    patient: { ops: ["list", "read"], selfOnly: true },
+    // (specs/object-access). The patient lists/reads/downloads their own
+    // external records and uploads new ones.
+    patient: { ops: AUTHZ_OPERATIONS, selfOnly: true },
     doctor: { ops: ["list", "read"] },
     receptionist: { ops: ["list", "read"] },
     manager: { ops: ["list", "read"] },
     admin: { ops: ["list", "read"] },
   },
   sos: {
-    patient: { ops: ["list", "read", "create"], selfOnly: true },
+    patient: { ops: ["list", "read", "create", "update"], selfOnly: true },
     // Lifecycle WRITES (accept/arrive/complete/decline) are enforced by the
-    // sensitive-operations layer (on-duty doctor + device trust) — the
-    // matrix grants only the doctor role any presence in this area.
+    // sensitive-operations layer (on-duty doctor + device trust) — never by
+    // matrix authority alone. The staff cells exist for the practice's SOS
+    // configuration ownership (sosSettings) and the generic surface's
+    // read-only staff views; the registry intersection keeps lifecycle rows
+    // read-only there.
     doctor: { ops: AUTHZ_OPERATIONS },
+    receptionist: { ops: ["list", "read"] },
+    manager: { ops: AUTHZ_OPERATIONS },
+    admin: { ops: AUTHZ_OPERATIONS },
   },
   chat: {
     patient: { ops: ["list", "read", "create"], selfOnly: true },
     ...gatedStaff("chat"),
   },
   notifications: {
-    patient: { ops: ["list", "read"], selfOnly: true },
+    patient: { ops: ["list", "read", "update"], selfOnly: true },
     doctor: { ops: ["list", "read"], selfOnly: true },
     receptionist: { ops: ["list", "read"], selfOnly: true },
     manager: { ops: ["list", "read"] },
@@ -252,11 +285,60 @@ export const MATRIX: Record<CapabilityArea, Partial<Record<AuthzRole, AreaGrant>
     ...gatedStaff("shop"),
   },
   "staff-admin": {
-    // Owner-only (requireAdminTier parity): managers are structurally denied.
+    // The admin tier (requireAdminTier parity): managers reach staff
+    // administration through their module-gated pages, owners without a
+    // gate — the same tier the /admin shell admits. Doctors and
+    // receptionists hold READ-ONLY directory visibility (the staff list the
+    // generic surface exposes them today).
+    doctor: { ops: ["list", "read"] },
+    receptionist: { ops: ["list", "read"] },
+    manager: { ops: AUTHZ_OPERATIONS },
+    admin: { ops: AUTHZ_OPERATIONS },
+    super_admin: { ops: AUTHZ_OPERATIONS },
+  },
+  // Self-service surfaces (own profile, session, devices, permission answer):
+  // every authenticated role operates ONLY on their own row.
+  profile: {
+    patient: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+    doctor: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+    receptionist: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+    manager: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+    admin: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+    super_admin: { ops: AUTHZ_OPERATIONS, selfOnly: true },
+  },
+  // Editorial content (articles): readable by patients and staff; managed
+  // through the CMS tier.
+  content: {
+    patient: { ops: ["list", "read"] },
+    doctor: { ops: ["list", "read"] },
+    receptionist: { ops: ["list", "read"] },
+    manager: { ops: ["list", "read"] },
     admin: { ops: AUTHZ_OPERATIONS },
     super_admin: { ops: AUTHZ_OPERATIONS },
   },
   "business-settings": {
+    manager: { ops: AUTHZ_OPERATIONS },
+    admin: { ops: AUTHZ_OPERATIONS },
+    super_admin: { ops: AUTHZ_OPERATIONS },
+  },
+  // The refill lifecycle is its own domain (request → approve → fulfill):
+  // the patient files requests for their OWN prescriptions; the approving
+  // doctor works the queue; oversight reads.
+  refills: {
+    patient: { ops: ["list", "read", "create"], selfOnly: true },
+    doctor: { ops: AUTHZ_OPERATIONS },
+    receptionist: { ops: ["list", "read"] },
+    manager: { ops: ["list", "read"] },
+    admin: { ops: ["list", "read"] },
+    super_admin: { ops: AUTHZ_OPERATIONS },
+  },
+  // Reference/master data (lab tests, medicines, symptoms, vendors, assets,
+  // marketing content): internal data management for the staff tier, no
+  // module gate — the generic surface's STAFF tier, mirrored.
+  masters: {
+    doctor: { ops: AUTHZ_OPERATIONS },
+    receptionist: { ops: AUTHZ_OPERATIONS },
+    manager: { ops: AUTHZ_OPERATIONS },
     admin: { ops: AUTHZ_OPERATIONS },
     super_admin: { ops: AUTHZ_OPERATIONS },
   },

@@ -1,7 +1,8 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { doctorClinics, clinicDoctors, users } from "@/lib/db/schema";
-import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,10 @@ export const runtime = "nodejs";
  * consultation fee, and active practicing doctors.
  */
 export async function GET() {
-  const patient = await requirePatientActor();
+  const patient = await requireMobileUser();
   if (patient instanceof Response) return patient;
+  const gate = await authorizeFloor(patient, "schedule", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const clinics = await db
     .select({

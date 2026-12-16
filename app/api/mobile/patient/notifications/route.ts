@@ -2,11 +2,12 @@ import { desc, eq, lt, and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { parseBody } from "@/lib/api/validate";
 import { cursorMeta, parseCursorQuery } from "@/lib/api/pagination";
 import { markPatientNotificationRead, markAllPatientNotificationsRead } from "@/app/patient/notifications/actions";
 import { withApi, ApiError, redirectError } from "../../_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,10 @@ export const runtime = "nodejs";
  * patient, keyset-cursor paginated (`?cursor=` pages older rows; design D8).
  */
 export const GET = withApi(async (request: Request) => {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "notifications", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const cursorKey = parseCursorQuery(request);
   const rows = await db
@@ -46,8 +49,10 @@ export const GET = withApi(async (request: Request) => {
  * POST /api/mobile/patient/notifications — mark one or all patient notifications as read.
  */
 export const POST = withApi(async (req: Request) => {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "notifications", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const body = await parseBody(

@@ -1,5 +1,6 @@
-import { requirePatientActor, apiOk } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, apiOk } from "@/app/api/mobile/_helpers";
 import { defaultSosSettings } from "@/lib/dispatch/settings";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -12,8 +13,10 @@ export const runtime = "nodejs";
  * hardcoded mock prices.
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const s = defaultSosSettings();
   return apiOk({

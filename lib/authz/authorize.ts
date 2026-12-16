@@ -159,16 +159,29 @@ export async function hasActiveShareGrant(
 export function decide(
   caller: AuthzCaller,
   call: AuthzCall,
-  object: { accessible: boolean; viaGrant?: string } | null
+  object: { accessible: boolean; viaGrant?: string | null } | null
 ): AuthzDecision {
   // No authority at all → role denial (403) — the caller class may not even probe.
-  const ops = effectiveOperations(call.area, caller.role, caller.grantedModules);
-  if (!ops.has(call.operation)) {
+  const floor = decideFloor(caller, call);
+  if (!floor.allowed) return floor;
+
+  // Grant edges are READ-ONLY (specs/tenant-isolation — a grant confers no
+  // write path on any surface): a create/update/delete whose ONLY access
+  // path to the object is a caregiver or share grant is refused regardless
+  // of the caller's role authority. The refusal answers 403 with the grant
+  // named — the caller KNOWS the object exists through the grant, so the
+  // not-found-equivalent would lie.
+  if (
+    object?.accessible &&
+    object.viaGrant &&
+    call.operation !== "list" &&
+    call.operation !== "read"
+  ) {
     return {
       allowed: false,
       status: 403,
       code: "AUTHZ_ROLE_DENIED",
-      reason: `Role '${caller.role}' may not ${call.operation} ${call.area}.`,
+      reason: `Access to this record is read-only (via ${object.viaGrant} grant).`,
     };
   }
 
@@ -182,6 +195,24 @@ export function decide(
     };
   }
 
+  return { allowed: true };
+}
+
+/**
+ * The authority floor alone — the role/operation half of `decide()`, for
+ * surfaces whose object scope is enforced elsewhere (list queries scoped in
+ * SQL; design D4). A floor denial is always 403.
+ */
+export function decideFloor(caller: AuthzCaller, call: AuthzCall): AuthzDecision {
+  const ops = effectiveOperations(call.area, caller.role, caller.grantedModules);
+  if (!ops.has(call.operation)) {
+    return {
+      allowed: false,
+      status: 403,
+      code: "AUTHZ_ROLE_DENIED",
+      reason: `Role '${caller.role}' may not ${call.operation} ${call.area}.`,
+    };
+  }
   return { allowed: true };
 }
 

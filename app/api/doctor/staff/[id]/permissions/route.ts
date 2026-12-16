@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { permissions, modelHasPermissions, users } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -12,8 +13,10 @@ const USER_MODEL = "App\\Models\\User";
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   // Module permission matches the /doctor/staff and /doctor/roles pages
   // (`roles-permissions`, audit F-01).
-  const user = await requireApiPermission(["doctor", "receptionist"], "roles-permissions");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "staff-admin", "update");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
 
   const { id } = await params;

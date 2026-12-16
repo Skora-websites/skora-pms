@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gte, inArray, like, lte } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, users } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { audit } from "@/lib/security/audit-log";
 import { todayStr, sanitizeSpreadsheetCell } from "@/lib/utils";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const dynamic = "force-dynamic";
 
@@ -17,8 +18,10 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   // Role + module permission — the /doctor/appointments page requires the
   // `appointments` module; this endpoint enforces the same (audit F-01).
-  const user = await requireApiPermission(["doctor", "receptionist"], "appointments");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "appointments", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
 
   const url = new URL(request.url);

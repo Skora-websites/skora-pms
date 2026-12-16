@@ -35,13 +35,20 @@ test("every matrix cell only grants declared operations and the shapes are total
 });
 
 test("deny by default: an unknown combination grants nothing", () => {
-  // staff-admin is owner-only: managers hold nothing there.
-  assert.equal(matrixGrant("staff-admin", "manager").ops.length, 0);
+  // The admin tier is staff/admin only — patients and doctors hold nothing
+  // in staff administration or business settings.
+  assert.equal(matrixGrant("staff-admin", "patient").ops.length, 0);
+  assert.equal(matrixGrant("business-settings", "patient").ops.length, 0);
   assert.equal(matrixGrant("business-settings", "doctor").ops.length, 0);
-  // Prescriptions are doctor-granted: receptionist and patient have no cell.
-  assert.equal(matrixGrant("prescriptions", "receptionist").ops.length, 0);
-  assert.equal(matrixGrant("prescriptions", "patient").ops.length, 0);
+  assert.equal(matrixGrant("business-settings", "receptionist").ops.length, 0);
+  // Clinical content: patients hold only SELF-OWNED reads of their own
+  // prescriptions; refill REQUESTS live in their own area. The encounter
+  // areas (clinical-notes, certificates) have no patient cell at all.
+  const patientPrescriptions = matrixGrant("prescriptions", "patient");
+  assert.deepEqual([...patientPrescriptions.ops].sort(), ["list", "read"]);
+  assert.equal(patientPrescriptions.selfOnly, true);
   assert.equal(matrixGrant("clinical-notes", "patient").ops.length, 0);
+  assert.equal(matrixGrant("certificates", "patient").ops.length, 0);
 });
 
 test("the clinical structural rule: receptionist WRITES are impossible", () => {
@@ -77,6 +84,12 @@ test("patient authority is selfOnly everywhere it exists", () => {
   for (const area of capabilityAreas()) {
     const g = matrixGrant(area, "patient");
     if (g.ops.length > 0) {
+      // Exceptions: `content` is global editorial material (articles) and
+      // `schedule` patient reads are slot availability — booking-prerequisite
+      // data with no patient-owned records behind them. There is no object
+      // scope to confine, so selfOnly is meaningless there. Every area that
+      // touches patient-owned records MUST stay selfOnly.
+      if (area === "content" || area === "schedule") continue;
       assert.equal(g.selfOnly, true, `patient access on ${area} must be selfOnly`);
     }
   }

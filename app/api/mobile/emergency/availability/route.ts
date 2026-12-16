@@ -3,8 +3,9 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { setDoctorOnDuty } from "@/lib/dispatch/actions";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiError, redirectError } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -13,10 +14,13 @@ export const runtime = "nodejs";
  * Body: { onDuty?: boolean; homeVisitOnDuty?: boolean; latitude?: number; longitude?: number }
  */
 export async function PUT(request: Request) {
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
   }
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
+
 
   let body: unknown;
   try {

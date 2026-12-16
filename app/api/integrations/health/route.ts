@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 import {
   HOLIDAY_STATE_DEFAULT,
   PUBLIC_API_ENABLED,
@@ -15,14 +16,10 @@ export const runtime = "nodejs";
 
 /** GET /api/integrations/health — integration flags for dashboards (any authenticated user). */
 export async function GET() {
-  const user = await requireApiRole([
-    "doctor",
-    "receptionist",
-    "patient",
-    "admin",
-    "super_admin",
-  ]);
+  const user = await requireApiUser();
   if (user instanceof Response) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const gate = await authorizeFloor(user, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
   return NextResponse.json({
     enabled: PUBLIC_API_ENABLED,
     domains: {

@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { and, desc, eq, gt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sosOffers, sosRequests, users, sosCases } from "@/lib/db/schema";
-import { requireApiDoctorOnly } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { maskPatient } from "@/lib/dispatch/geo";
 import { SOS_TTL_MIN } from "@/lib/config";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -21,8 +22,10 @@ export async function GET() {
   // Doctor-only panel (audit F-02): the doctor layout hard-bounces
   // receptionists from /doctor/emergency regardless of permissions — a
   // deliberate product boundary the underlying endpoint must share.
-  const user = await requireApiDoctorOnly();
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = user.id;
 
   const ttlCutoff = new Date(Date.now() - SOS_TTL_MIN * 60_000);

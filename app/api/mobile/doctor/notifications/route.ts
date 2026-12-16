@@ -1,8 +1,9 @@
 import { getNotificationsPage, markAsRead, markAllAsRead } from "@/app/doctor/notifications/actions";
 import { z } from "zod";
-import { withApi, ApiError, redirectError, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { withApi, ApiError, redirectError, requireMobileUser } from "@/app/api/mobile/_helpers";
 import { parseBody } from "@/lib/api/validate";
 import { cursorMeta, parseCursorQuery } from "@/lib/api/pagination";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -10,8 +11,10 @@ export const runtime = "nodejs";
  * GET /api/mobile/doctor/notifications — the dashboard's in-app notifications.
  */
 export const GET = withApi(async (request: Request) => {
-  const user = await requireDoctorModule("dashboard");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "notifications", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const cursorKey = parseCursorQuery(request);
@@ -32,8 +35,10 @@ export const GET = withApi(async (request: Request) => {
  * POST /api/mobile/doctor/notifications — mark one or all doctor notifications as read.
  */
 export const POST = withApi(async (req: Request) => {
-  const user = await requireDoctorModule("dashboard");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "notifications", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const body = await parseBody(

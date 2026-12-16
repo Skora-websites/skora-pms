@@ -1,11 +1,12 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { ensurePatientOfDoctor } from "@/lib/auth/ownership";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
 import { audit } from "@/lib/security/audit-log";
 import { getPatientPhotoPath } from "@/lib/queries/doctor";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -22,14 +23,21 @@ export async function GET(
 ) {
   // Module permission matches the /doctor/patients page (`registrations`,
   // audit F-01) — the roster and its photos share one module.
-  const user = await requireApiPermission(["doctor", "receptionist"], "registrations");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "patients", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const patientId = Number(id);
   if (!Number.isInteger(patientId) || patientId <= 0) {
     return new Response("Bad request", { status: 400 });
   }
+
+  // The decision function resolves the patient object's scope before any
+  // photo byte is read (specs/object-access — downloads resolve ownership).
+  const objGate = await authorizeObject(user, "patients", "read", "patient", patientId);
+  if (!objGate.ok) return denialResponse(objGate);
 
   const doctorId = resolvePracticeDoctorId(user);
   const owned = await ensurePatientOfDoctor(doctorId, patientId);

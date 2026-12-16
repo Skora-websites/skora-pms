@@ -1,7 +1,8 @@
 import { updateDoctorLocation } from "@/lib/dispatch/actions";
-import { requireDoctorActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
 import { parseBody } from "@/lib/api/validate";
 import { sosLocationSchema } from "@/lib/domains/sos/schemas";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -18,8 +19,10 @@ export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const actor = await requireDoctorActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
+  const gate = await authorizeFloor(actor, "sos", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   const body = await parseBody(request, sosLocationSchema);
 

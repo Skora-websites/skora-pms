@@ -4,10 +4,11 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { doctorClinics } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -34,11 +35,10 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   // Matches /admin/schedule → "schedule" module in ADMIN_ROUTE_PERMISSIONS.
-  const user = await requireApiPermission(
-    ["doctor", "receptionist", "admin", "manager"],
-    "schedule"
-  );
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "schedule", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const clinicId = Number(id);

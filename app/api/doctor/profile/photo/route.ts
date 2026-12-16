@@ -3,9 +3,10 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { isPracticeDoctor } from "@/lib/queries/clinic";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -22,8 +23,10 @@ const CONTENT_TYPES: Record<string, string> = {
  */
 export async function GET(request: Request) {
   // Matches /doctor/profile → "dashboard" module in DOCTOR_ROUTE_PERMISSIONS.
-  const viewer = await requireApiPermission(["doctor", "receptionist"], "dashboard");
+  const viewer = await requireApiUser();
   if (viewer instanceof Response) return viewer;
+  const gate = await authorizeFloor(viewer, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const viewerDoctorId = viewer.role === "receptionist" ? (viewer.doctorId ?? viewer.id) : viewer.id;
   const requestedId = Number(new URL(request.url).searchParams.get("user_id") ?? "");

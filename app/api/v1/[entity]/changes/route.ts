@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { redirectError } from "@/app/api/mobile/_helpers";
 import { resolveCrudScope, can, getEntity } from "@/lib/crud/registry";
 import { CrudError, listChanges } from "@/lib/crud/engine";
@@ -18,7 +18,7 @@ const ALL_ROLES = ["admin", "manager", "doctor", "receptionist", "super_admin"];
 
 export async function GET(request: NextRequest, context: { params: Promise<{ entity: string }> }) {
   try {
-    const user = await requireApiRole(ALL_ROLES);
+    const user = await requireApiUser();
     if (user instanceof Response) return user;
     const { entity } = await context.params;
     const cfg = getEntity(entity);

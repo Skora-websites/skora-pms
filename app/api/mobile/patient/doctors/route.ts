@@ -1,5 +1,6 @@
 import { getAvailableDoctors } from "@/lib/queries/patient";
-import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,10 @@ export const runtime = "nodejs";
  * is bearer-token-only and staff-tier gated so a patient can never call it.
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const doctors = await getAvailableDoctors();
   return apiOk(doctors);

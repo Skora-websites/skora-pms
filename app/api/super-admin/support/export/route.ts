@@ -1,14 +1,17 @@
 import { getAllSupportTickets } from "@/lib/queries/support";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
 /** GET /api/super-admin/support/export → CSV of all support tickets. */
 export async function GET() {
   // Platform-operator only: "admin" is the business owner (a tenant principal).
-  const user = await requireApiRole(["super_admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "support", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const tickets = await getAllSupportTickets();
   const header = ["ID", "Subject", "User", "Role", "Status", "Created At"];

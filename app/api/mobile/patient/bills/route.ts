@@ -1,5 +1,6 @@
 import { getPatientBills } from "@/lib/queries/patient";
-import { withApi, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { withApi, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -11,8 +12,10 @@ export const runtime = "nodejs";
  * the helper itself (`isNull(deletedAt)`).
  */
 export const GET = withApi(async () => {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "billing", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const bills = await getPatientBills(user.id);
   return { data: bills };

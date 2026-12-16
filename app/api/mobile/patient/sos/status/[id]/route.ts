@@ -7,7 +7,8 @@ import { escalateStaleRequest } from "@/lib/dispatch/escalation";
 import { releaseUnresponsiveClaim } from "@/lib/dispatch/release";
 import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
 import { decryptSecret } from "@/lib/security/crypto";
-import { requirePatientActor, withApi, ApiError } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -31,7 +32,7 @@ export const runtime = "nodejs";
 export const GET = withApi<
   [{ params: Promise<{ id: string }> }]
 >(async (_req: Request, { params }: { params: Promise<{ id: string }> }) => {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
 
   const { id } = await params;
@@ -39,6 +40,12 @@ export const GET = withApi<
   if (!Number.isInteger(requestId) || requestId <= 0) {
     throw new ApiError("VALIDATION_FAILED", "Invalid request.", 400);
   }
+
+  // The decision function: role floor + object scope — another patient's
+  // SOS request answers the 404-equivalent (and its identity code, if any,
+  // never leaves for a non-owner).
+  const gate = await authorizeObject(user, "sos", "read", "sos-case", requestId);
+  if (!gate.ok) return denialResponse(gate);
 
   const [req] = await db
     .select()

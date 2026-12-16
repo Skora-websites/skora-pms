@@ -3,7 +3,7 @@ import ExcelJS from "exceljs";
 import { and, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { transactions, incomeTypes, expenseTypes } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
 import {
   resolvePracticeDoctorId,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/queries/doctor";
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { audit } from "@/lib/security/audit-log";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -35,8 +36,10 @@ const STATUS_LABELS: Record<string, string> = {
 export async function GET(req: NextRequest) {
   // Role + module permission — the /doctor/income-expense page requires the
   // `income-expense` module; this endpoint enforces the same (audit F-01).
-  const user = await requireApiPermission(["doctor", "receptionist"], "income-expense");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "ledger", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
   // Owner doctors + receptionists export the practice ledger; a member
   // doctor exports strictly their own entries (matches the page scope).
@@ -73,8 +76,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const user = await requireApiPermission(["doctor", "receptionist"], "income-expense");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "ledger", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
 
   let ids: number[] = [];

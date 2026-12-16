@@ -4,7 +4,8 @@ import {
   getTodaysAppointments,
   isPracticeWideUser,
 } from "@/lib/queries/doctor";
-import { apiOk, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -22,8 +23,10 @@ export const runtime = "nodejs";
  *  - getDashboardStats (analytics.ts:425)
  */
 export async function GET() {
-  const user = await requireDoctorModule("dashboard");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "appointments", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   // Scope: receptionists see the whole practice; clinic-owner doctors see
   // their practice's doctors too (listDoctorIdsFor) — this MUST match the

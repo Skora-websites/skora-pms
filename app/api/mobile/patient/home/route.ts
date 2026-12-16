@@ -3,7 +3,8 @@ import {
   getPatientStats,
   getUpcomingPatientAppointments,
 } from "@/lib/queries/patient";
-import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -16,8 +17,10 @@ export const runtime = "nodejs";
  * `patientId` (from the session, never the request).
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "appointments", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const [stats, upcomingAppointments, consultations] = await Promise.all([
     getPatientStats(user.id),

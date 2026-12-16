@@ -1,9 +1,10 @@
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { withApi, csrfGuard } from "@/app/api/mobile/_helpers";
 import { getPracticeDoctorIds } from "@/lib/queries/clinic";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { buildCaller } from "@/lib/authz/authorize";
 import { permissionAnswer } from "@/lib/authz/matrix";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -20,8 +21,10 @@ export const runtime = "nodejs";
 export const GET = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
-  const user = await requireApiRole(["patient", "doctor", "admin", "manager", "receptionist", "super_admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   // Server-resolved scope per tier (the same resolution the pages use).
   const practiceDoctorIds =

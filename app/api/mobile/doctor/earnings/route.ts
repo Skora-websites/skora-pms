@@ -10,7 +10,8 @@ import {
   users,
 } from "@/lib/db/schema";
 import { apiOk } from "@/app/api/mobile/_helpers";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -28,8 +29,10 @@ export const runtime = "nodejs";
  * doctor modules are gated.
  */
 export async function GET() {
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "ledger", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = user.id;
 
   // The doctor's practice business → commission rate (0 when unlinked: the

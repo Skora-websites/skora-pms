@@ -11,11 +11,7 @@ import {
 } from "@/lib/api/http";
 import { codeForStatus } from "@/lib/api/error-codes";
 import { hasAdminModuleAccess } from "@/lib/auth/permissions";
-import {
-  requireApiDoctorOnly,
-  requireApiPermission,
-  requireApiRole,
-} from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import type { BusinessScope } from "@/lib/auth/scope";
 import { getUserPermissions, resolvePracticeDoctorId } from "@/lib/auth/user";
@@ -152,11 +148,16 @@ function withThrottle(
   };
 }
 
-/** Patient: the tier that may only read its own records. */
-export const requirePatientActor: () => Promise<CurrentUser | Response> = withThrottle(() =>
-  requireApiRole(["patient"])
+/**
+ * The throttled SESSION for a migrated mobile route: no role decision here —
+ * the matrix decides roles (specs/authz-enforcement-coverage). Routes hand
+ * the user to `authorizeFloor`/`authorizeObject` right after.
+ */
+export const requireMobileUser: () => Promise<CurrentUser | Response> = withThrottle(() =>
+  requireApiUser()
 );
 
+/** Patient: the tier that may only read its own records. */
 /**
  * Doctor-only mobile areas — emergency history, consultations,
  * online consultations. The mobile app is the doctor app (no receptionist
@@ -166,10 +167,6 @@ export const requirePatientActor: () => Promise<CurrentUser | Response> = withTh
  * that is not `doctor` and therefore never resolves a receptionist to a
  * linked practice owner.
  */
-export const requireDoctorActor: () => Promise<CurrentUser | Response> = withThrottle(() =>
-  requireApiDoctorOnly(["doctor"])
-);
-
 /**
  * Doctor-dashboard area gated by the module permission its page requires
  * (`DOCTOR_ROUTE_PERMISSIONS`).
@@ -181,75 +178,7 @@ export const requireDoctorActor: () => Promise<CurrentUser | Response> = withThr
  * `resolvePracticeDoctorId` a USER id (not a doctor id) and silently return
  * another practice's rows.
  */
-export function requireDoctorModule(
-  permission: string
-): Promise<CurrentUser | Response> {
-  return withThrottle(() =>
-    requireApiPermission(["doctor", "receptionist"], permission)
-  )();
-}
-
-export type AdminActor = {
-  user: CurrentUser;
-  viewerRole: "owner" | "manager";
-  scope: BusinessScope;
-};
-
-/**
- * Admin tier (business owner + clinic manager) for a `/admin/...` path.
- *
- * Mirrors `requireAdminTier(pathname)` (lib/auth/guard.ts:89): owners bypass
- * module permissions, managers must hold the module, and `ownerOnly` entries
- * always fail for a manager. Roles outside the admin tier get 401/403 from
- * the existing API guard. `getBusinessScope()` supplies the scope — never a
- * caller-supplied clinic, business or doctor id.
- */
-export async function requireAdminActor(
-  adminPath: string
-): Promise<AdminActor | Response> {
-  const inner = async (): Promise<CurrentUser | Response> => {
-    const user = await requireApiRole(["admin", "manager", "super_admin"]);
-    if (user instanceof Response) return user;
-    const viewerRole =
-      user.role === "admin" || user.role === "super_admin"
-        ? ("owner" as const)
-        : ("manager" as const);
-    if (viewerRole === "manager") {
-      const perms = await getUserPermissions(user.id);
-      if (!hasAdminModuleAccess(perms, adminPath, viewerRole)) {
-        return apiError("Forbidden", 403);
-      }
-    }
-    return user;
-  };
-  // Throttle on the resolved user id (audit V5) — after the role and module
-  // guards, so an unauthorized caller still gets 401/403 rather than a 429.
-  const throttled = await withThrottle(inner)();
-  if (throttled instanceof Response) return throttled;
-
-  if (isTrialExpired(throttled)) {
-    return apiError("Subscription expired", 403);
-  }
-
-  const scope = await getBusinessScope();
-  if (scope.doctorIds.length > 0 && (await isPracticeAccessExpired(scope.doctorIds))) {
-    return apiError("Forbidden", 403);
-  }
-  return {
-    user: throttled,
-    viewerRole:
-      throttled.role === "admin" || throttled.role === "super_admin"
-        ? ("owner" as const)
-        : ("manager" as const),
-    scope,
-  };
-}
-
 /** Platform super-admin — strict, no tier flexibility. */
-export const requireSuperAdminActor: () => Promise<CurrentUser | Response> = withThrottle(() =>
-  requireApiRole(["super_admin"])
-);
-
 // ── Scope resolution ────────────────────────────────────────────────────────
 
 /**

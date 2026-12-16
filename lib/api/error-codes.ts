@@ -31,6 +31,8 @@ export const ERROR_CODES = [
   "AUTHZ_ROLE_DENIED",
   /** The caller's role is fine but the object lies outside their resolved scope. */
   "AUTHZ_SCOPE_DENIED",
+  /** The write is allowed but the payload carries a field this caller may not set. */
+  "AUTHZ_FIELD_DENIED",
 
   // ── Idempotency ────────────────────────────────────────────────────
   /** Same idempotency key replayed with a different payload. */
@@ -88,6 +90,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   SOS_VERIFICATION_FAILED: 403,
   AUTHZ_ROLE_DENIED: 403,
   AUTHZ_SCOPE_DENIED: 404,
+  AUTHZ_FIELD_DENIED: 403,
   APPOINTMENT_SLOT_TAKEN: 409,
   APPOINTMENT_STATE_REJECTED: 409,
   BILLING_INVALID: 400,

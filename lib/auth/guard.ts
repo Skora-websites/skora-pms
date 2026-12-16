@@ -27,12 +27,16 @@ export async function requireRole(roles: string[]) {
  * instead of answering with a machine-readable status (the NV-1 regression
  * class: an owner must get exactly 403 on /api/super-admin/*).
  */
-export async function requireApiRole(
-  roles: string[]
-): Promise<CurrentUser | Response> {
+/**
+ * Session + CSRF + request budget, with NO role decision — the role half of
+ * every authorization belongs to the matrix via lib/authz (specs/
+ * authz-enforcement-coverage: no route performs its own role comparison
+ * outside the decision function). Routes resolve the session here, then hand
+ * the user to `authorizeFloor` / `authorizeObject`.
+ */
+export async function requireApiUser(): Promise<CurrentUser | Response> {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
-  if (!roles.includes(user.role)) return new Response("Forbidden", { status: 403 });
 
   // CSRF origin check (audit V9) — AUTOMATIC now, not opt-in per route. The
   // /api/** handlers are plain endpoints authenticated by the session cookie,
@@ -66,52 +70,6 @@ export async function requireApiRole(
   return user;
 }
 
-/**
- * API-route module-permission guard (audit F-01): authorizes on role AND the
- * module permission the layout already requires for the same feature, so a
- * page and its data endpoints cannot drift (both read DOCTOR_ROUTE_PERMISSIONS
- * / ADMIN_ROUTE_PERMISSIONS names). The layout guard only runs on page
- * renders — without this, a direct HTTP request skips it entirely.
- *
- * Owner bypass: the `admin` role skips module permissions by design, matching
- * requireAdminTier (an owner holds no DB grants). Every other staff tier —
- * doctor, receptionist, manager — must hold the module permission.
- *
- * Returns the user on success, or a ready 401/403 Response for the handler
- * to return (never redirect — see requireApiRole).
- */
-export async function requireApiPermission(
-  roles: string[],
-  permission: string
-): Promise<CurrentUser | Response> {
-  const user = await requireApiRole(roles);
-  if (user instanceof Response) return user;
-  // Trial expiry applies to the API surface too (audit F-03) — only doctors
-  // carry a trial, so staff tiers are unaffected.
-  if (isTrialExpired(user)) return new Response("Forbidden", { status: 403 });
-  if (user.role === "admin") return user; // owner bypass — requireAdminTier parity
-  const ok = await hasPermission(user.id, permission);
-  if (!ok) return new Response("Forbidden", { status: 403 });
-  return user;
-}
-
-/**
- * Doctor-only API guard (audit F-02): panels the product restricts to
- * doctors regardless of permissions — emergency dispatch and consultation
- * records. The doctor layout hard-bounces receptionists from these pages
- * (a deliberate product boundary, not a permission decision); this applies
- * the same rule to the underlying data endpoints, which the layout cannot
- * reach.
- */
-export async function requireApiDoctorOnly(
-  roles: string[] = ["doctor"]
-): Promise<CurrentUser | Response> {
-  const user = await requireApiRole(roles);
-  if (user instanceof Response) return user;
-  if (isTrialExpired(user)) return new Response("Forbidden", { status: 403 });
-  if (user.role !== "doctor") return new Response("Forbidden", { status: 403 });
-  return user;
-}
 
 /**
  * Admin-tier page guard for the /admin shell: admits admins (owners) and

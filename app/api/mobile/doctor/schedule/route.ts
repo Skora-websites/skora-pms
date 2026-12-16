@@ -1,5 +1,6 @@
 import { getClinicsWithSchedules } from "@/lib/queries/doctor";
-import { apiOk, anchorDoctorId, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { apiOk, anchorDoctorId, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,10 @@ export const runtime = "nodejs";
  * Module permission: the page's `schedule` perm.
  */
 export async function GET() {
-  const user = await requireDoctorModule("schedule");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "schedule", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const clinics = await getClinicsWithSchedules(anchorDoctorId(user));
   return apiOk(clinics);

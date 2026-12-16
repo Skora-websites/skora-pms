@@ -1,7 +1,8 @@
 import { NextRequest } from "next/server";
 import { getConsultations } from "@/lib/queries/doctor";
 import { audit } from "@/lib/security/audit-log";
-import { apiOk, parsePage, requireDoctorActor, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, parsePage, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -17,8 +18,10 @@ export const runtime = "nodejs";
  * and `?page=` handling as `app/doctor/consultations/page.tsx:25`.
  */
 export async function GET(request: NextRequest) {
-  const user = await requireDoctorActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "consultations", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const page = parsePage(request.nextUrl.searchParams);
   const doctorIds = await resolveDoctorScope(user);

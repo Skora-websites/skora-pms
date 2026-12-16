@@ -2,10 +2,11 @@ import fs from "node:fs/promises";
 import { inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { doctorConsultPdfs } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
 import { audit } from "@/lib/security/audit-log";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,10 @@ export const runtime = "nodejs";
  * doctor in its business; receptionists are refused.
  */
 export async function GET() {
-  const user = await requireApiPermission(["doctor", "admin", "manager"], "dashboard");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "consultations", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   const doctorIds =
     user.role === "doctor" ? [user.id] : (await getBusinessScope()).doctorIds;

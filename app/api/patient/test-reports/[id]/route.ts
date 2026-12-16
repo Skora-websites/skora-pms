@@ -4,7 +4,8 @@ import path from "node:path";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { testBookings } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 import { audit } from "@/lib/security/audit-log";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
 
@@ -25,12 +26,18 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
 
   const { id } = await params;
   const bookingId = Number(id);
   if (!Number.isInteger(bookingId)) return new Response("Not found", { status: 404 });
+
+  // The decision function gates the download: role floor + object scope —
+  // another patient's report answers the 404-equivalent before any byte is
+  // read (specs/object-access — downloads resolve ownership first).
+  const gate = await authorizeObject(user, "test-bookings", "read", "test-booking", bookingId);
+  if (!gate.ok) return denialResponse(gate);
 
   const [booking] = await db
     .select({ uploadedFilePath: testBookings.uploadedFilePath, patientId: testBookings.patientId })

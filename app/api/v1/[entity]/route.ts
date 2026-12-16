@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { isTrialExpired } from "@/lib/auth/trial";
 import { csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
 import { authRateLimit } from "@/lib/security/rate-limit";
@@ -23,7 +23,7 @@ const ALL_ROLES = ["admin", "manager", "doctor", "receptionist", "super_admin"];
 
 /** Unwrap the actor or short-circuit with the guard's own Response. */
 async function actor() {
-  const user = await requireApiRole(ALL_ROLES);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
   const { allowed, retryAfterMs } = await authRateLimit.mobileApi(user.id);
   if (!allowed) {

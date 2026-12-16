@@ -2,17 +2,20 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { audit } from "@/lib/security/audit-log";
 import { sanitizeSpreadsheetCell } from "@/lib/utils";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export async function GET(request: NextRequest) {
   // Role + module permission: the /doctor/patients page is gated on the
   // `registrations` module, so this data endpoint enforces the same — the
   // layout guard only runs on page renders (audit F-01).
-  const user = await requireApiPermission(["doctor", "receptionist"], "registrations");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "patients", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
 
   const { searchParams } = new URL(request.url);

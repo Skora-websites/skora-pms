@@ -4,11 +4,12 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { transactions } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
 import { audit } from "@/lib/security/audit-log";
 import { getBusinessScope } from "@/lib/auth/scope";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -31,10 +32,7 @@ export async function GET(
 ) {
   // Module permission matches the /doctor/income-expense page (audit F-01);
   // admin tier keeps its business-scope branch, owner bypasses.
-  const user = await requireApiPermission(
-    ["doctor", "receptionist", "admin", "manager"],
-    "income-expense"
-  );
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
   const isAdminTier = user.role === "admin" || user.role === "manager";
   const allowedUserIds = isAdminTier
@@ -44,6 +42,12 @@ export async function GET(
   const { id } = await params;
   const txId = Number(id);
   if (!Number.isInteger(txId)) return new Response("Not found", { status: 404 });
+
+  // The decision function gates the download: role floor (financial module
+  // for staff, owner bypass) + object scope — another practice's ledger
+  // attachment answers the 404-equivalent (specs/object-access).
+  const gate = await authorizeObject(user, "ledger", "read", "document", txId);
+  if (!gate.ok) return denialResponse(gate);
 
   const [tx] = await db
     .select({ filePath: transactions.filePath, userId: transactions.userId })

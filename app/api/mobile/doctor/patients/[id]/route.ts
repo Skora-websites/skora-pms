@@ -3,8 +3,9 @@ import { db } from "@/lib/db";
 import { users, appointments, consultations, testBookings } from "@/lib/db/schema";
 import { getPatientById, getPatientPhotoPath } from "@/lib/queries/doctor";
 import { getBusinessScope } from "@/lib/auth/scope";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiError, apiOk, anchorDoctorId } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,10 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requireApiRole(["doctor", "receptionist", "admin", "manager"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "patients", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const patientId = Number(id);

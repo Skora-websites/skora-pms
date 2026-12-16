@@ -1,7 +1,8 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, prescriptionRefillRequests, users } from "@/lib/db/schema";
-import { apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -9,8 +10,10 @@ export const runtime = "nodejs";
  * GET /api/mobile/doctor/prescriptions/refills — doctor's patient refill requests.
  */
 export async function GET() {
-  const user = await requireDoctorActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "refills", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const rows = await db
     .select({

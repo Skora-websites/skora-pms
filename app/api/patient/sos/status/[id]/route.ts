@@ -2,11 +2,12 @@ import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sosRequests, sosCases, users, billings } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { expireStalePendingRequest } from "@/lib/dispatch/expiry";
 import { sweepPendingRequest } from "@/lib/dispatch/discovery";
 import { escalateStaleRequest } from "@/lib/dispatch/escalation";
 import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -27,8 +28,10 @@ export async function GET(
   // Patient-only by role; ownership is checked against the request row below.
   // requireApiPermission is wrong here — the patient owns the case and holds
   // no module permissions.
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
   const { id } = await params;
   const requestId = Number(id);
   if (!Number.isInteger(requestId) || requestId <= 0) {

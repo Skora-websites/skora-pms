@@ -6,10 +6,11 @@ import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { verifyPassword } from "@/lib/auth/password";
 import { getCurrentJti, rotateSession } from "@/lib/auth/session";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
 import { parseBody } from "@/lib/api/validate";
 import { auditLog } from "@/lib/security/audit-log";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -31,8 +32,10 @@ const reauthSchema = z.object({
 export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
-  const user = await requireApiRole(["patient", "doctor", "admin", "manager", "receptionist"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   const { currentPassword } = await parseBody(request, reauthSchema);
 

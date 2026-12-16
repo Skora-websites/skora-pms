@@ -9,10 +9,11 @@ import {
   users,
   appointments,
 } from "@/lib/db/schema";
-import { requireApiDoctorOnly, requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { audit } from "@/lib/security/audit-log";
 import { logger as log } from "@/lib/security/logger";
 import { verifyFileAccessToken } from "@/lib/security/access-tokens";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -34,15 +35,19 @@ export async function GET(
   let actorId = 0;
 
   if (!hasValidToken) {
-    const doctor = await requireApiDoctorOnly();
-    if (doctor instanceof Response) {
-      const patient = await requireApiRole(["patient"]);
-      if (patient instanceof Response) return patient;
-      patientId = patient.id;
-      actorId = patient.id;
+    const user = await requireApiUser();
+    if (user instanceof Response) return user;
+    // The decision function: prescriptions are doctor-read, patient-selfOnly
+    // read — the matrix decides the tier; the object layer below binds the
+    // consultation to the caller's scope.
+    const gate = await authorizeFloor(user, "prescriptions", "read");
+    if (!gate.ok) return denialResponse(gate);
+    if (user.role === "patient") {
+      patientId = user.id;
+      actorId = user.id;
     } else {
-      doctorId = doctor.id;
-      actorId = doctor.id;
+      doctorId = user.id;
+      actorId = user.id;
     }
   }
 

@@ -1,5 +1,6 @@
-import { requireApiDoctorOnly } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { subscribe } from "@/lib/dispatch/hub";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +16,10 @@ export async function GET(request: Request) {
   // Doctor-only panel (audit F-02): same boundary as /doctor/emergency.
   // The guard rejects BEFORE the stream is constructed, so no orphaned
   // SSE connection is left behind for an unauthorized caller.
-  const user = await requireApiDoctorOnly();
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = user.id;
 
   const encoder = new TextEncoder();

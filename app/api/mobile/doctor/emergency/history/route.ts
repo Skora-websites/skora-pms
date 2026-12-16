@@ -3,10 +3,11 @@ import {
   apiError,
   apiOk,
   redirectError,
-  requireDoctorActor,
+  requireMobileUser,
 } from "@/app/api/mobile/_helpers";
 import { cursorMeta, parseCursorQuery } from "@/lib/api/pagination";
 import { NextResponse } from "next/server";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -29,8 +30,10 @@ export const runtime = "nodejs";
  * `GET /api/doctor/sos/status`, not from this route.
  */
 export async function GET(request: Request) {
-  const user = await requireDoctorActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   let cursor: number | undefined;
   try {

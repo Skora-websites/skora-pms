@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { testBookings, users, vendors } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -36,7 +37,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requireApiRole(["patient", "doctor", "admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
 
   const { id } = await params;
@@ -44,6 +45,11 @@ export async function GET(
   if (!Number.isInteger(bookingId) || bookingId <= 0) {
     return apiError("Invalid test booking ID", 400);
   }
+
+  // The decision function: role floor (patient selfOnly / staff module gate
+  // / owner bypass — the matrix covers every tier) + object scope.
+  const gate = await authorizeObject(user, "test-bookings", "read", "test-booking", bookingId);
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const [booking] = await db

@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { sessions } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -17,8 +18,10 @@ export const DELETE = withApi<
 >(async (req: Request, { params }: { params: Promise<{ jti: string }> }) => {
   const forbidden = csrfGuard(req);
   if (forbidden) return forbidden;
-  const user = await requireApiRole(["patient", "doctor", "admin", "manager", "receptionist"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "delete");
+  if (!gate.ok) return denialResponse(gate);
 
   const { jti } = await params;
   if (!jti || jti.length > 255) {

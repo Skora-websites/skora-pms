@@ -2,9 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, staffAttendances } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { todayStr } from "@/lib/utils";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,10 @@ export const runtime = "nodejs";
 export async function GET(req: NextRequest) {
   // Module permission matches the /doctor/staff page (`roles-permissions`,
   // audit F-01) — staff PII + attendance sit behind the same module.
-  const user = await requireApiPermission(["doctor", "receptionist"], "roles-permissions");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "staff-admin", "list");
+  if (!gate.ok) return denialResponse(gate);
   const doctorId = resolvePracticeDoctorId(user);
 
   const date = req.nextUrl.searchParams.get("date") ?? todayStr();

@@ -4,7 +4,8 @@ import { db } from "@/lib/db";
 import { appointments } from "@/lib/db/schema";
 import { createPatientAppointment } from "@/app/patient/appointments/actions";
 import { getPatientAppointments } from "@/lib/queries/patient";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 import { withApi, ApiError, redirectError, csrfGuard } from "@/app/api/mobile/_helpers";
 import { requestIdFor, REQUEST_ID_HEADER } from "@/lib/api/http";
@@ -27,9 +28,11 @@ export const runtime = "nodejs";
  * this file, which silently removed this handler and answered GET with 405.
  * Both live in one file because Next.js resolves them from one module.
  */
-export const GET = withApi(async () => {
-  const user = await requireApiRole(["patient"]);
+export const GET = withApi(async (request: Request) => {
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "appointments", "list");
+  if (!gate.ok) return denialResponse(gate, request);
 
   const appointments = await getPatientAppointments(user.id);
   return { data: appointments };
@@ -68,13 +71,17 @@ export const POST = withApi(async (request: Request) => {
   // Same guard the action applies internally (patient role only). Applied
   // here first so an unauthenticated or out-of-role call is refused before
   // any write; the action's own guard stays authoritative.
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     throw new ApiError(
       codeForStatus(user.status),
       user.status === 401 ? "Unauthorized" : "Forbidden",
       user.status
     );
+  }
+  const gate = await authorizeFloor(user, "appointments", "create");
+  if (!gate.ok) {
+    throw new ApiError(gate.code, gate.reason, gate.status);
   }
 
   // One validation seam: shape + coercion here, business rules in the action.

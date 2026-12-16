@@ -1,11 +1,13 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { isTrialExpired } from "@/lib/auth/trial";
 import { csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
 import { authRateLimit } from "@/lib/security/rate-limit";
 import { resolveCrudScope, can, getEntity as getEntityConfig } from "@/lib/crud/registry";
+import { callerFor, denialResponse } from "@/lib/authz/http";
+import { fieldDenial } from "@/lib/authz/fields";
 import { CrudError, deleteEntity, getEntity, updateEntity } from "@/lib/crud/engine";
 
 /**
@@ -19,7 +21,7 @@ export const dynamic = "force-dynamic";
 const ALL_ROLES = ["admin", "manager", "doctor", "receptionist", "super_admin"];
 
 async function actor() {
-  const user = await requireApiRole(ALL_ROLES);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
   const { allowed, retryAfterMs } = await authRateLimit.mobileApi(user.id);
   if (!allowed) {
@@ -94,6 +96,20 @@ async function patch(request: NextRequest, context: { params: Promise<{ entity: 
     const body = await request.json().catch(() => null);
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "A JSON body is required" }, { status: 400 });
+    }
+
+    // Field-level restrictions (specs/authz-core): the generic surface is
+    // the full-object round-trip path, so restricted fields (identity,
+    // clinical, financial) are REFUSED here — named, never silently dropped.
+    const crudCaller = await callerFor(user);
+    const denial = fieldDenial(body as Record<string, unknown>, crudCaller, cfg.area);
+    if (denial) {
+      return denialResponse({
+        ok: false,
+        status: 403,
+        code: "AUTHZ_FIELD_DENIED",
+        reason: `Field "${denial.field}" is not writable by this caller.`,
+      }, request);
     }
     const row = await updateEntity(cfg, entity, ctx, parseId(id), body as Record<string, unknown>);
     return NextResponse.json({ data: row });

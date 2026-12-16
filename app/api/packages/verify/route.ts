@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { verifyRazorpaySignature, fetchRazorpayPayment, type RazorpayPayment } from "@/lib/packages/razorpay";
 import { resolvePlanPurchaseTarget } from "@/lib/packages/buyers";
 import { fulfillPackagePayment } from "@/lib/packages/fulfillment";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 /**
  * Client-checkout callback: verifies the Razorpay signature then extends
@@ -13,8 +14,10 @@ export async function POST(request: Request) {
   // Role-only gate (see the order route): an expired trial MUST be able to
   // complete the purchase it started, otherwise the buyer pays while the
   // callback fails and access stays locked.
-  const user = await requireApiRole(["doctor", "admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "shop", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   // The fulfillment binding (audit F-14) is the set of users this caller may
   // pay for: a doctor's own practice, or every doctor of the owner's business.

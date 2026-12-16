@@ -1,8 +1,9 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { prescriptionRefillRequests } from "@/lib/db/schema";
-import { apiError, apiOk, csrfGuard, requireDoctorActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -14,8 +15,10 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requireDoctorActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "refills", "update");
+  if (!gate.ok) return denialResponse(gate, request);
 
   const csrf = csrfGuard(request);
   if (csrf) return csrf;

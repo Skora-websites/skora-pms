@@ -17,6 +17,7 @@ import { withApi, ApiError } from "@/app/api/mobile/_helpers";
 import { parseBody } from "@/lib/api/validate";
 import { registerDevice, sanitizeDeviceId } from "@/lib/auth/device-trust";
 import { z } from "zod";
+import { authorizeFloor } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -178,6 +179,10 @@ export const GET = withApi(async () => {
   const user = await getCurrentUser();
   if (!user) {
     throw new ApiError("UNAUTHENTICATED", "Unauthorized", 401);
+  }
+  const gate = await authorizeFloor(user, "profile", "read");
+  if (!gate.ok) {
+    throw new ApiError(gate.code, gate.reason, gate.status);
   }
 
   const permissions = await getUserPermissions(user.id);

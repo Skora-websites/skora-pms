@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getTransactions } from "@/lib/queries/doctor";
-import { apiOk, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, parsePage, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,10 @@ export const runtime = "nodejs";
  * peer's ledger rows.
  */
 export async function GET(request: NextRequest) {
-  const user = await requireDoctorModule("income-expense");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "ledger", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = request.nextUrl;
   const rawPeriod = searchParams.get("period");

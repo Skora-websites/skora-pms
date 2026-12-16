@@ -1,7 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tests, users } from "@/lib/db/schema";
-import { apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -97,8 +98,10 @@ const DEFAULT_STANDARD_TESTS = [
  * Returns active diagnostic laboratory tests available for patient booking.
  */
 export async function GET() {
-  const patient = await requirePatientActor();
+  const patient = await requireMobileUser();
   if (patient instanceof Response) return patient;
+  const gate = await authorizeFloor(patient, "test-bookings", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   // Fetch active tests in database
   const dbTests = await db

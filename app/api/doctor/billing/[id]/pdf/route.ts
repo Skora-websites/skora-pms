@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getBillById } from "@/lib/queries/doctor";
 import { audit } from "@/lib/security/audit-log";
@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { billings } from "@/lib/db/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import React from "react";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -24,7 +25,7 @@ export async function GET(
   // API routes answer 401/403 outright — never redirect (307 hides the denial).
   // Module permission matches the /doctor/billing page (`billing`); the owner
   // bypasses it by design (requireApiPermission parity with requireAdminTier).
-  const user = await requireApiPermission(["doctor", "receptionist", "admin", "manager"], "billing");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
 
   const { id } = await params;
@@ -32,6 +33,12 @@ export async function GET(
   if (!Number.isInteger(billId) || billId <= 0) {
     return NextResponse.json({ error: "Invalid bill id" }, { status: 400 });
   }
+
+  // The decision function gates the download: role floor (module gate for
+  // staff, owner bypass) + object scope — another practice's bill answers
+  // the 404-equivalent before a byte is read (specs/object-access).
+  const gate = await authorizeObject(user, "billing", "read", "bill", billId);
+  if (!gate.ok) return denialResponse(gate);
 
   let doctorId = resolvePracticeDoctorId(user);
   if (user.role === "admin" || user.role === "manager") {

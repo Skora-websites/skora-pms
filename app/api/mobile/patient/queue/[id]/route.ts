@@ -1,7 +1,8 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, users, doctorClinics } from "@/lib/db/schema";
-import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
 
   const { id } = await params;
@@ -37,6 +38,11 @@ export async function GET(
   if (!Number.isInteger(appointmentId) || appointmentId <= 0) {
     return apiError("Invalid appointment ID.", 400);
   }
+
+  // The decision function: role floor + object scope — another patient's
+  // appointment answers the 404-equivalent.
+  const gate = await authorizeObject(actor, "appointments", "read", "appointment", appointmentId);
+  if (!gate.ok) return denialResponse(gate);
 
   // Fetch the patient's appointment
   const [appt] = await db

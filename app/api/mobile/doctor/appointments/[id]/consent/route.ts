@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, appointmentConsultConsents, users } from "@/lib/db/schema";
-import { apiError, apiOk, requireDoctorActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const doctor = await requireDoctorActor();
+  const doctor = await requireMobileUser();
   if (doctor instanceof Response) return doctor;
 
   const { id } = await params;

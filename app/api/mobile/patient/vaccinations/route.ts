@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -160,8 +161,10 @@ const userLoggedVaccines = new Map<string, VaccineRecord[]>();
  * Query params: ?dependentId=123 (optional)
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = req.nextUrl;
   const rawDepId = searchParams.get("dependentId");
@@ -280,8 +283,10 @@ export async function GET(req: NextRequest) {
  * Log or update an administered vaccine record.
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAvailableSlots } from "@/lib/queries/available-slots";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getPracticeDoctorIds } from "@/lib/queries/clinic";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,10 @@ export const runtime = "nodejs";
  * caller's practice (doctor/receptionist) or business (owner/manager) scope.
  */
 export async function GET(request: NextRequest) {
-  const user = await requireApiRole(["doctor", "receptionist", "admin", "manager"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "schedule", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = request.nextUrl;
   const doctorId = Number(searchParams.get("doctor_id"));

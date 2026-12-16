@@ -1,4 +1,5 @@
-import { apiOk, requireDoctorModule } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -18,8 +19,10 @@ export const runtime = "nodejs";
  * `GET /api/doctor/profile/signature` are used instead.
  */
 export async function GET() {
-  const user = await requireDoctorModule("dashboard");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   return apiOk(user);
 }

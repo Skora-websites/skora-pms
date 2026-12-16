@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { getAvailableSlots } from "@/lib/queries/available-slots";
-import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -16,8 +17,10 @@ export const runtime = "nodejs";
  * they are holding.
  */
 export async function GET(request: Request) {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "schedule", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const url = new URL(request.url);
   const doctorId = Number(url.searchParams.get("doctor_id"));

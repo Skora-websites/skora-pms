@@ -1,11 +1,13 @@
 import { NextRequest } from "next/server";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
 import {
   issueCertificate,
   listDoctorCertificates,
   type CertificateType,
 } from "@/lib/domains/certificates/service";
+
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,8 +21,10 @@ export type { CertificateType };
  * (specs/domain-services; implementation safety: no fake clinical data).
  */
 export async function GET(req: NextRequest) {
-  const user = await requireApiRole(["doctor", "admin", "manager"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "certificates", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = req.nextUrl;
   const apptIdParam = searchParams.get("appointmentId");
@@ -40,8 +44,10 @@ export async function POST(req: NextRequest) {
   // Certificates are CLINICAL content (specs/sensitive-operations): issuing
   // is a doctor-granted authority — admin/manager tiers read (GET) but never
   // issue. The matrix marks this area clinical for exactly this rule.
-  const user = await requireApiRole(["doctor"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "certificates", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: Record<string, unknown>;
   try {

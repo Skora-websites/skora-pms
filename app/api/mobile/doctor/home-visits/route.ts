@@ -1,5 +1,6 @@
 import { getHomeVisits } from "@/lib/queries/doctor";
-import { apiOk, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,10 @@ export const runtime = "nodejs";
  * `GET /api/doctor/home-visits/patient-details/[id]` is reused.
  */
 export async function GET() {
-  const user = await requireDoctorModule("home-visit");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "home-visits", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const doctorIds = await resolveDoctorScope(user);
   const visits = await getHomeVisits(doctorIds);

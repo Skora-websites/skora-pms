@@ -1,12 +1,14 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings } from "@/lib/db/schema";
-import { requirePatientActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
 import {
   createRazorpayOrder,
   getRazorpayKeyId,
   isRazorpayConfigured,
 } from "@/lib/packages/razorpay";
+
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -25,7 +27,7 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
 
   const { id } = await ctx.params;
@@ -33,6 +35,11 @@ export const POST = withApi(async (request: Request, ctx: { params: Promise<{ id
   if (!Number.isInteger(billId)) {
     throw new ApiError("VALIDATION_FAILED", "Invalid bill ID", 400);
   }
+
+  // The decision function: role floor + object scope — another patient's
+  // bill answers the 404-equivalent before any payment logic runs.
+  const gate = await authorizeObject(user, "billing", "update", "bill", billId);
+  if (!gate.ok) return denialResponse(gate, request);
 
   const [bill] = await db
     .select({

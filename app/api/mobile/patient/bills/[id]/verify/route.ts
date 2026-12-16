@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings, transactions } from "@/lib/db/schema";
-import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
 import {
   fetchRazorpayOrder,
   fetchRazorpayPayment,
@@ -11,6 +11,7 @@ import {
 import { todayStr } from "@/lib/utils";
 import { recordLedgerSplit } from "@/lib/billing/ledger";
 import { notifyUser } from "@/lib/notifications/service";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -37,7 +38,7 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
 
   const { id } = await params;
@@ -45,6 +46,9 @@ export async function POST(
   if (!Number.isInteger(billId)) {
     return apiError("Invalid bill ID", 400);
   }
+
+  const gate = await authorizeObject(user, "billing", "update", "bill", billId);
+  if (!gate.ok) return denialResponse(gate, request);
 
   let body: { orderId?: string; paymentId?: string; signature?: string };
   try {

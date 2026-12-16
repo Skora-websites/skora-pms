@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import { sosCases, sosRequests, users, billings } from "@/lib/db/schema";
 import { and, eq } from "drizzle-orm";
-import { requireDoctorActor, apiError, apiOk } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, apiError, apiOk } from "@/app/api/mobile/_helpers";
 import { isExotelConfigured, maskPhone } from "@/lib/integrations/exotel";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,10 @@ export const runtime = "nodejs";
  * pre-arrival UI. Ownership here: the request must be accepted by this doctor.
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const user = await requireDoctorActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "sos", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const requestId = Number(id);

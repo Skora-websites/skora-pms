@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appointments, users } from "@/lib/db/schema";
-import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requireMobileUser } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -12,8 +13,10 @@ export const runtime = "nodejs";
  * documented drug/food allergies, chronic conditions, blood group, and clinical notes.
  */
 export async function GET() {
-  const patient = await requirePatientActor();
+  const patient = await requireMobileUser();
   if (patient instanceof Response) return patient;
+  const gate = await authorizeFloor(patient, "profile", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const [userRow] = await db
     .select({
@@ -82,8 +85,10 @@ export async function GET() {
  * Updates the patient's drug allergies, chronic co-morbidities, blood group, and intake notes.
  */
 export async function POST(request: NextRequest) {
-  const patient = await requirePatientActor();
+  const patient = await requireMobileUser();
   if (patient instanceof Response) return patient;
+  const gate = await authorizeFloor(patient, "profile", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: unknown;
   try {

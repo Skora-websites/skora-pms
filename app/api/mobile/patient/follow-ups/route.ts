@@ -1,7 +1,8 @@
 import { and, desc, eq, isNull, gte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, followUpReminders, appointments, users } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
 
 export const runtime = "nodejs";
@@ -27,8 +28,10 @@ export type PatientFollowUpItem = {
  * GET /api/mobile/patient/follow-ups — Retrieves recommended follow-ups and continuity alerts.
  */
 export async function GET() {
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "follow-ups", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const todayStr = new Date().toISOString().slice(0, 10);

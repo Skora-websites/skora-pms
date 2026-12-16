@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { supportTickets, supportTicketMessages } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,14 +20,11 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const user = await requireApiRole([
-    "patient",
-    "doctor",
-    "admin",
-    "receptionist",
-    "manager",
-  ]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+
+  const gate = await authorizeFloor(user, "support", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const ticketId = Number(id);

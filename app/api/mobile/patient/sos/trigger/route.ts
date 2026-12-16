@@ -1,9 +1,10 @@
 import { triggerSos } from "@/lib/dispatch/actions";
-import { requirePatientActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
 import { apiOkResponse, requestIdFor } from "@/lib/api/http";
 import { parseBody } from "@/lib/api/validate";
 import { sosTriggerSchema } from "@/lib/domains/sos/schemas";
 import { readIdempotencyKey, withIdempotency } from "@/lib/api/idempotency";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -31,8 +32,10 @@ export const POST = withApi(async (request: Request) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
+  const gate = await authorizeFloor(actor, "sos", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   // One validation seam: shape + coercion here, business rules in the action.
   const body = await parseBody(request, sosTriggerSchema);

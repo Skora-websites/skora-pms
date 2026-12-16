@@ -44,6 +44,37 @@ export type BusinessScope = {
 };
 
 /**
+ * The user-taking core of the business-scope resolution — NO session read,
+ * NO redirect: callers already hold the authenticated user (the wrapper
+ * builds caller contexts from it; tests can drive it directly). The
+ * super-admin dual hat (audit F4): a platform super admin who also owns an
+ * active business gets OWNER scope inside the /admin tier.
+ */
+export async function businessScopeForUser(user: {
+  id: number;
+  role: string;
+}): Promise<BusinessScope> {
+  if (user.role === "super_admin") {
+    const ownedBusinesses = await db
+      .select({ id: businesses.id })
+      .from(businesses)
+      .where(and(eq(businesses.ownerId, user.id), eq(businesses.isActive, true)));
+    if (ownedBusinesses.length > 0) {
+      return resolveOwnerScope(user.id);
+    }
+    return resolveSuperAdminScope();
+  }
+  if (user.role === "admin") {
+    return resolveOwnerScope(user.id);
+  }
+  if (user.role === "manager") {
+    return resolveManagerScope(user.id);
+  }
+  // Non-admin-tier roles have no business scope (the caller passes null).
+  return { viewerRole: "manager", businessIds: [], clinicIds: [], doctorIds: [] };
+}
+
+/**
  * Resolve what the current admin/manager may see. Redirects to /login when
  * unauthenticated and to the viewer's role home when the role isn't part of
  * the admin tier (mirrors `requireRole` semantics).
@@ -56,25 +87,7 @@ export const getBusinessScope = cache(async (): Promise<BusinessScope> => {
   if (user.role !== "admin" && user.role !== "manager" && user.role !== "super_admin") {
     redirect("/login");
   }
-
-  // Dual hat (super-admin audit F4, documented): a platform super admin who
-  // also owns an active business gets OWNER scope inside the /admin tier —
-  // the /super-admin panel itself stays role-guarded and is unaffected.
-  if (user.role === "super_admin") {
-    const ownedBusinesses = await db
-      .select({ id: businesses.id })
-      .from(businesses)
-      .where(and(eq(businesses.ownerId, user.id), eq(businesses.isActive, true)));
-    if (ownedBusinesses.length > 0) {
-      return resolveOwnerScope(user.id);
-    }
-    return resolveSuperAdminScope();
-  }
-
-  if (user.role === "admin") {
-    return resolveOwnerScope(user.id);
-  }
-  return resolveManagerScope(user.id);
+  return businessScopeForUser(user);
 });
 
 /** Super Admins see all active businesses, clinics, and doctors across the entire platform. */

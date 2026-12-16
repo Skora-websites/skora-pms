@@ -1,8 +1,9 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, prescriptionRefillRequests, users } from "@/lib/db/schema";
-import { apiError, apiOk, csrfGuard, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -10,8 +11,10 @@ export const runtime = "nodejs";
  * GET /api/mobile/patient/prescriptions/refills — patient's refill requests history.
  */
 export async function GET() {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "prescriptions", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const rows = await db
     .select({
@@ -53,8 +56,10 @@ export async function GET() {
  * POST /api/mobile/patient/prescriptions/refill — submit a medication refill request.
  */
 export async function POST(request: Request) {
-  const user = await requirePatientActor();
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "prescriptions", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   const csrf = csrfGuard(request);
   if (csrf) return csrf;

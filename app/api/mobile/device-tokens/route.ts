@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import type { CurrentUser, UserRole } from "@/lib/auth/user";
 import { registerDeviceToken, unregisterDeviceToken } from "@/lib/push/device-tokens";
 import { apiError, apiOk } from "../_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -44,12 +45,15 @@ const readJson = async (request: Request): Promise<unknown> => {
 
 /** The caller, or the 401/403 response to return instead. */
 async function requireAppUser(): Promise<CurrentUser | Response> {
-  return requireApiRole(APP_ROLES);
+  return requireApiUser();
 }
 
 export async function POST(request: Request) {
   const user = await requireAppUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "create");
+  if (!gate.ok) return denialResponse(gate);
+
 
   const body = await readJson(request);
   const parsed = deviceTokenSchema.safeParse(body);
@@ -66,6 +70,9 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const user = await requireAppUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "profile", "delete");
+  if (!gate.ok) return denialResponse(gate);
+
 
   const body = await readJson(request);
   const parsed = z.object({ token: z.string().trim().min(1).max(512) }).safeParse(body);

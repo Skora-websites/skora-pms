@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { getTestBookings, getTests, getVendors } from "@/lib/queries/doctor";
-import { apiOk, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { apiOk, parsePage, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -17,8 +18,10 @@ export const runtime = "nodejs";
  * `GET /api/doctor/test-bookings/[id]/report`.
  */
 export async function GET(request: NextRequest) {
-  const user = await requireDoctorModule("test-booking");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "test-bookings", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = request.nextUrl;
   const status = searchParams.get("status") ?? undefined;

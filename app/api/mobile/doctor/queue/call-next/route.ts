@@ -5,9 +5,10 @@ import {
   apiError,
   apiOk,
   csrfGuard,
-  requireDoctorModule,
+  requireMobileUser,
 } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -19,8 +20,10 @@ export async function POST(request: Request) {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const doctor = await requireDoctorModule("dashboard");
+  const doctor = await requireMobileUser();
   if (doctor instanceof Response) return doctor;
+  const gate = await authorizeFloor(doctor, "schedule", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: unknown;
   try {

@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, desc, eq, inArray, asc, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { supportTickets, supportTicketMessages, users } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
 import { cursorMeta, cursorQuerySchema, decodeCursor } from "@/lib/api/pagination";
 import { parseQuery } from "@/lib/api/validate";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -41,14 +42,11 @@ export type SupportTicketItem = {
 const TICKET_PAGE_SIZE = 20;
 
 export async function GET(request: NextRequest) {
-  const user = await requireApiRole([
-    "patient",
-    "doctor",
-    "admin",
-    "receptionist",
-    "manager",
-  ]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+
+  const gate = await authorizeFloor(user, "support", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { cursor } = parseQuery(request, cursorQuerySchema);
   let cursorId: number | null = null;
@@ -132,14 +130,10 @@ export async function GET(request: NextRequest) {
  * }
  */
 export async function POST(req: NextRequest) {
-  const user = await requireApiRole([
-    "patient",
-    "doctor",
-    "admin",
-    "receptionist",
-    "manager",
-  ]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "support", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: any; // eslint-disable-line @typescript-eslint/no-explicit-any
   try {

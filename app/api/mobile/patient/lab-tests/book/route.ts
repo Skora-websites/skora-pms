@@ -9,9 +9,10 @@ import {
   billings,
   billingTypes,
 } from "@/lib/db/schema";
-import { apiError, apiOk, csrfGuard, requirePatientActor } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
 import { notifyUser } from "@/lib/notifications/service";
 import { generateBillNumber, todayStr } from "@/lib/utils";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -34,8 +35,10 @@ export async function POST(request: Request) {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const patient = await requirePatientActor();
+  const patient = await requireMobileUser();
   if (patient instanceof Response) return patient;
+  const gate = await authorizeFloor(patient, "test-bookings", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   let body: unknown;
   try {

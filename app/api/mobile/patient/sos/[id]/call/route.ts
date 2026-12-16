@@ -1,5 +1,6 @@
 import { requestMaskedCall } from "@/lib/dispatch/actions";
-import { requirePatientActor, apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, apiError, apiOk, csrfGuard } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
 
   const { id } = await params;
@@ -31,6 +32,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!Number.isInteger(requestId) || requestId <= 0) {
     return apiError("Invalid request.", 400);
   }
+
+  // The decision function: role floor + object scope — another patient's
+  // SOS request answers the 404-equivalent before the call flow runs.
+  const gate = await authorizeObject(actor, "sos", "update", "sos-case", requestId);
+  if (!gate.ok) return denialResponse(gate, request);
 
   const result = await requestMaskedCall(requestId);
   if (result.error) {

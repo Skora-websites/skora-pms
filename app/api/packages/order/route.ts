@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { packagePayments } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { csrfGuard } from "@/app/api/mobile/_helpers";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { getPackagePricing, type PackagePeriod } from "@/lib/packages/catalog";
 import { resolvePlanPurchaseTarget } from "@/lib/packages/buyers";
 import { createRazorpayOrder, getRazorpayKeyId } from "@/lib/packages/razorpay";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 /**
  * Creates a Razorpay order + package_payments row for the signed-in buyer.
@@ -28,8 +29,10 @@ export async function POST(request: Request) {
   // back in (self-serve renewal from /trial-expired and /pricing), so this
   // route deliberately does NOT reject expired trials — the previous
   // isTrialExpired 403 made the renew button on /trial-expired dead code.
-  const user = await requireApiRole(["doctor", "admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "shop", "create");
+  if (!gate.ok) return denialResponse(gate);
 
   // Owner tier: which practice are we paying for? Managers are excluded —
   // purchase is owner-gated, mirroring /admin/settings.

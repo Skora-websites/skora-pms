@@ -1,15 +1,18 @@
 import { NextResponse } from "next/server";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getPracticeDoctorIds } from "@/lib/queries/clinic";
 import { getHomeVisitPatientDetail } from "@/lib/queries/doctor";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   // Module permission matches the /doctor/home-visits page (audit F-01).
-  const user = await requireApiPermission(["doctor", "receptionist"], "home-visit");
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "home-visits", "read");
+  if (!gate.ok) return denialResponse(gate);
 
   const { id } = await params;
   const patientId = Number(id);

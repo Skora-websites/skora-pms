@@ -79,7 +79,7 @@ test("the EMR submission endpoint requires an authenticated session", () => {
     "utf8"
   );
   assert.ok(
-    /requireApiRole|getSessionUserId|requireRole|requireDoctor/.test(source),
+    /requireApiUser|requireApiRole|getSessionUserId|requireRole|requireDoctor|requireMobileUser/.test(source),
     "the EMR route must gate on an authenticated session before accepting a replay"
   );
 });

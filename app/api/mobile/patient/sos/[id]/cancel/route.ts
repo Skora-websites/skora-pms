@@ -1,6 +1,7 @@
 import { cancelSos } from "@/lib/dispatch/actions";
-import { requirePatientActor, withApi, ApiError, csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError, csrfGuard, redirectError } from "@/app/api/mobile/_helpers";
 import { codeForStatus } from "@/lib/api/error-codes";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -29,7 +30,7 @@ export const POST = withApi<
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
 
-  const actor = await requirePatientActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
 
   const { id } = await params;
@@ -37,6 +38,11 @@ export const POST = withApi<
   if (!Number.isInteger(requestId) || requestId <= 0) {
     throw new ApiError("VALIDATION_FAILED", "Invalid request.", 400);
   }
+
+  // The decision function: role floor + object scope — another patient's
+  // SOS request answers the 404-equivalent before the cancel flow runs.
+  const gate = await authorizeObject(actor, "sos", "update", "sos-case", requestId);
+  if (!gate.ok) return denialResponse(gate, request);
 
   const statusFor: Record<string, number> = {
     "Emergency request not found.": 404,

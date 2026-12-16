@@ -1,5 +1,6 @@
 import { getPracticeAppointments } from "@/lib/queries/doctor";
-import { withApi, parsePage, requireDoctorModule, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { withApi, parsePage, requireMobileUser, resolveDoctorScope } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -15,8 +16,10 @@ export const runtime = "nodejs";
  * reuses the existing byte route `GET /api/doctor/appointments/booked-times`.
  */
 export const GET = withApi(async (request: Request) => {
-  const user = await requireDoctorModule("appointments");
+  const user = await requireMobileUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "appointments", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status") ?? "all";

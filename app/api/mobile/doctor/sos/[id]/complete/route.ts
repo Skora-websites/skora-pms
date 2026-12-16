@@ -1,5 +1,6 @@
 import { completeSos } from "@/lib/dispatch/actions";
-import { requireDoctorActor, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { requireMobileUser, withApi, ApiError, csrfGuard } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -12,8 +13,10 @@ export const POST = withApi<
 >(async (request: Request, { params }: { params: Promise<{ id: string }> }) => {
   const forbidden = csrfGuard(request);
   if (forbidden) return forbidden;
-  const actor = await requireDoctorActor();
+  const actor = await requireMobileUser();
   if (actor instanceof Response) return actor;
+  const gate = await authorizeFloor(actor, "sos", "update");
+  if (!gate.ok) return denialResponse(gate);
   const { id } = await params;
   const requestId = Number(id);
   if (!Number.isInteger(requestId) || requestId <= 0) {

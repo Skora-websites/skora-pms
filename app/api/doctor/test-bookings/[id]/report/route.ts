@@ -4,11 +4,12 @@ import path from "node:path";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { testBookings } from "@/lib/db/schema";
-import { requireApiPermission } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { resolvePracticeDoctorId } from "@/lib/auth/user";
 import { getBusinessScope } from "@/lib/auth/scope";
 import { audit } from "@/lib/security/audit-log";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -31,10 +32,7 @@ export async function GET(
   // Module permission matches the /doctor/test-bookings page (audit F-01).
   // The admin tier (owner/manager) shares that page's UI, so it must be able
   // to download its own business's reports — it previously got a hard 403.
-  const user = await requireApiPermission(
-    ["doctor", "receptionist", "admin", "manager"],
-    "test-booking"
-  );
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
 
   // Row-level scope: staff act as one doctor; the admin tier acts across the
@@ -47,6 +45,12 @@ export async function GET(
   const { id } = await params;
   const bookingId = Number(id);
   if (!Number.isInteger(bookingId)) return new Response("Not found", { status: 404 });
+
+  // The decision function gates the download: role floor + object scope —
+  // another practice's report answers the 404-equivalent before a byte is
+  // read (specs/object-access).
+  const gate = await authorizeObject(user, "test-bookings", "read", "test-booking", bookingId);
+  if (!gate.ok) return denialResponse(gate);
 
   const [booking] = await db
     .select({ uploadedFilePath: testBookings.uploadedFilePath, doctorId: testBookings.doctorId })

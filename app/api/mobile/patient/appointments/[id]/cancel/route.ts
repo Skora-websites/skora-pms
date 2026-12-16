@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { cancelPatientAppointment } from "@/app/patient/appointments/actions";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
+import { authorizeObject, denialResponse } from "@/lib/authz/http";
 
 import { apiError, redirectError, csrfGuard } from "@/app/api/mobile/_helpers";
 
@@ -31,7 +32,7 @@ export async function POST(
   // Same guard the action applies internally (patient role only). Applied
   // here first so an unauthenticated or out-of-role call is refused before
   // any write; the action's own guard stays authoritative.
-  const user = await requireApiRole(["patient"]);
+  const user = await requireApiUser();
   if (user instanceof Response) {
     return apiError(user.status === 401 ? "Unauthorized" : "Forbidden", user.status);
   }
@@ -42,6 +43,11 @@ export async function POST(
     // The action's own message for a path it cannot read as an id.
     return apiError("Invalid appointment ID.", 400);
   }
+
+  // The decision function: role floor + object scope (another patient's
+  // appointment answers the 404-equivalent before the action runs).
+  const gate = await authorizeObject(user, "appointments", "update", "appointment", appointmentId);
+  if (!gate.ok) return denialResponse(gate);
 
   const statusFor: Record<string, number> = {
     // Validation — the action's own id check.

@@ -1,8 +1,9 @@
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { consultations, followUpReminders, users } from "@/lib/db/schema";
-import { requireApiRole } from "@/lib/auth/guard";
+import { requireApiUser } from "@/lib/auth/guard";
 import { apiOk, apiError } from "@/app/api/mobile/_helpers";
+import { authorizeFloor, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
 
@@ -25,8 +26,10 @@ export type DoctorFollowUpRow = {
  * GET /api/mobile/doctor/follow-ups — Retrieves patients due for clinical follow-up.
  */
 export async function GET() {
-  const user = await requireApiRole(["doctor", "admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "follow-ups", "list");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -137,8 +140,10 @@ export async function GET() {
  * PATCH /api/mobile/doctor/follow-ups — Updates follow-up status (called / completed / cancelled).
  */
 export async function PATCH(request: Request) {
-  const user = await requireApiRole(["doctor", "admin"]);
+  const user = await requireApiUser();
   if (user instanceof Response) return user;
+  const gate = await authorizeFloor(user, "follow-ups", "update");
+  if (!gate.ok) return denialResponse(gate);
 
   try {
     const body = await request.json();
