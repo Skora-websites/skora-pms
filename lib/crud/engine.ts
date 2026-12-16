@@ -182,7 +182,13 @@ export async function listEntity(
   conditions.push(...scope);
 
   if (query.q && cfg.searchColumns?.length) {
-    const kw = `%${String(query.q)}%`;
+    // Escape LIKE wildcards (audit run-1 hardening): the generic /api/v1
+    // surface accepts searches from any caller of the entity's tier, and an
+    // unescaped "q=%" degenerates into a full-table scan per uncached query.
+    // Backslash is MySQL's default LIKE escape char. Dashboard search
+    // helpers (lib/queries/*) intentionally keep raw wildcard behavior —
+    // they are authenticated and practice-scoped.
+    const kw = `%${String(query.q).replace(/[\\%_]/g, "\\$&")}%`;
     const matches = cfg.searchColumns
       .filter((c) => hasColumn(cfg, c))
       .map((c) => like(column(cfg, c), kw)); // MySQL *_ci collations match case-insensitively
