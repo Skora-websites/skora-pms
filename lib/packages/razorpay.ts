@@ -77,6 +77,11 @@ export async function createRazorpayOrder(input: {
   return (await res.json()) as RazorpayOrder;
 }
 
+export type RazorpayOrderDetails = RazorpayOrder & {
+  /** Merchant notes set at creation — the bill-payment flow stores the bill id here. */
+  notes?: Record<string, string>;
+};
+
 export type RazorpayPayment = {
   id: string;
   order_id: string;
@@ -107,6 +112,26 @@ export async function fetchRazorpayPayment(paymentId: string): Promise<RazorpayP
     throw new Error(`Razorpay payment fetch failed (${res.status}): ${body.slice(0, 300)}`);
   }
   return (await res.json()) as RazorpayPayment;
+}
+
+/**
+ * Fetches an order by id. Returns null when Razorpay has no such order,
+ * throws on transport/API failure.
+ *
+ * Used by the bill-payment verify path to read the creation-time notes
+ * (bill id binding): the signature proves Razorpay signed the event, the
+ * notes prove the order was created FOR THIS BILL by this system.
+ */
+export async function fetchRazorpayOrder(orderId: string): Promise<RazorpayOrderDetails | null> {
+  // Guard the path segment before it reaches the outbound URL (SSRF hygiene).
+  if (!/^order_[A-Za-z0-9]{1,64}$/.test(orderId)) return null;
+  const res = await razorpayRequest(`/orders/${encodeURIComponent(orderId)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Razorpay order fetch failed (${res.status}): ${body.slice(0, 300)}`);
+  }
+  return (await res.json()) as RazorpayOrderDetails;
 }
 
 /**

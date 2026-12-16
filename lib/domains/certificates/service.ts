@@ -1,5 +1,6 @@
 import "server-only";
 
+import crypto from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicalCertificates } from "@/lib/db/schema";
@@ -110,9 +111,14 @@ export async function issueCertificate(
   input: IssueCertificateInput
 ): Promise<IssuedCertificate> {
   const random4 = Math.floor(1000 + Math.random() * 9000);
-  const randomCode = Math.floor(1000 + Math.random() * 9000);
   const certNumber = `MC-${new Date().getFullYear()}-${random4}`;
-  const verificationCode = `VER-${randomCode}-${random4}`;
+  // The verification code is the ONLY public lookup key, so it carries real
+  // entropy: 128 random bits, base64url. (Audit run-1, finding
+  // cert-verify-low-entropy-enumeration: the old VER-<4digit>-<4digit> code
+  // shared its low-entropy digits with the certificate number, making the
+  // public verify endpoint enumerable. Certificate numbers stay internal
+  // references — the public route no longer accepts them as lookup keys.)
+  const verificationCode = `VER-${crypto.randomBytes(16).toString("hex")}`; // lowercase hex — the public lookup lowercases input before comparing
   const today = new Date().toISOString().split("T")[0];
 
   const [res] = await db

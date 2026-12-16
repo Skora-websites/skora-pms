@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicalCertificates } from "@/lib/db/schema";
 import { rateLimit } from "@/lib/security/rate-limit";
+import { getClientIp } from "@/lib/security/ip";
 
 export const runtime = "nodejs";
 
@@ -18,50 +19,31 @@ function maskPatientName(name: string): string {
     .join(" ");
 }
 
-const FALLBACK_PUBLIC_CERTS = [
-  {
-    certificateNumber: "MC-2026-4412",
-    verificationCode: "VER-9812-4412",
-    patientName: "Rajat Sharma",
-    patientAge: 32,
-    patientGender: "Male",
-    certificateType: "sick_leave",
-    diagnosis: "Acute Viral Gastroenteritis with moderate dehydration",
-    restFromDate: "2026-11-10",
-    restToDate: "2026-11-13",
-    fitToResumeDate: "2026-11-14",
-    doctorRemarks: "Advised oral rehydration salts, bland diet, and strict rest for 3 days.",
-    issuedDate: "2026-11-10",
-    doctorName: "Dr. Sarah Jenkins",
-    doctorRegistrationNumber: "MCI-48921-A",
-    clinicName: "SkoraCare Health Clinic (Main OPD)",
-    status: "issued",
-  },
-  {
-    certificateNumber: "MC-2026-3981",
-    verificationCode: "VER-1123-3981",
-    patientName: "Priya Patel",
-    patientAge: 28,
-    patientGender: "Female",
-    certificateType: "fitness",
-    diagnosis: "Post-Infectious Convalescence (Recovered)",
-    restFromDate: null,
-    restToDate: null,
-    fitToResumeDate: "2026-11-06",
-    doctorRemarks: "Examined and found clinically asymptomatic, afebrile, and fit to resume regular employment duties.",
-    issuedDate: "2026-11-05",
-    doctorName: "Dr. Sarah Jenkins",
-    doctorRegistrationNumber: "MCI-48921-A",
-    clinicName: "SkoraCare Health Clinic (Main OPD)",
-    status: "issued",
-  },
-];
-
+/**
+ * GET /api/public/certificates/[code] — public verification portal.
+ *
+ * Lookup key: the verification code ONLY (audit run-1, finding
+ * cert-verify-low-entropy-enumeration). Codes are 128-bit random tokens as
+ * of the audit fix; the low-entropy certificate number is an internal
+ * reference and is deliberately NOT accepted here — accepting it made the
+ * whole per-year certificate space (9,000 values) enumerable by an
+ * unauthenticated caller.
+ *
+ * Response: verification-grade facts only — masked holder name, issuer,
+ * dates and status. Clinical detail (diagnosis, age, gender, rest period,
+ * remarks) is never disclosed through this endpoint: a verifier needs to
+ * confirm authenticity, not read the chart.
+ *
+ * The rate limit keys on the same audited getClientIp() helper every other
+ * public surface uses (TRUSTED_PROXY_HEADER-gated) — this route previously
+ * read raw x-forwarded-for directly, making the bucket attacker-chosen
+ * behind an appending proxy.
+ */
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ code: string }> }
 ) {
-  const ip = _req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = await getClientIp();
   if (ip !== "unknown") {
     const { allowed } = await rateLimit(`cert-verify:${ip}`, 30, 60_000);
     if (!allowed) {
@@ -73,18 +55,24 @@ export async function GET(
   }
 
   const { code } = await params;
-  const normalized = decodeURIComponent(code).trim().toUpperCase();
+  // Codes are stored lowercase hex; normalize input the same way so a
+  // copied or hand-typed code matches regardless of letter case.
+  const normalized = decodeURIComponent(code).trim().toLowerCase();
 
   try {
     const rows = await db
-      .select()
+      .select({
+        certificateNumber: medicalCertificates.certificateNumber,
+        patientName: medicalCertificates.patientName,
+        certificateType: medicalCertificates.certificateType,
+        issuedDate: medicalCertificates.issuedDate,
+        doctorName: medicalCertificates.doctorName,
+        doctorRegistrationNumber: medicalCertificates.doctorRegistrationNumber,
+        clinicName: medicalCertificates.clinicName,
+        status: medicalCertificates.status,
+      })
       .from(medicalCertificates)
-      .where(
-        or(
-          eq(medicalCertificates.verificationCode, normalized),
-          eq(medicalCertificates.certificateNumber, normalized)
-        )
-      )
+      .where(eq(medicalCertificates.verificationCode, normalized))
       .limit(1);
 
     if (rows && rows.length > 0) {
@@ -93,16 +81,8 @@ export async function GET(
         ok: true,
         certificate: {
           certificateNumber: c.certificateNumber,
-          verificationCode: c.verificationCode,
           patientName: maskPatientName(c.patientName),
-          patientAge: c.patientAge,
-          patientGender: c.patientGender,
           certificateType: c.certificateType,
-          diagnosis: c.diagnosis,
-          restFromDate: c.restFromDate,
-          restToDate: c.restToDate,
-          fitToResumeDate: c.fitToResumeDate,
-          doctorRemarks: c.doctorRemarks,
           issuedDate: c.issuedDate,
           doctorName: c.doctorName,
           doctorRegistrationNumber: c.doctorRegistrationNumber,
@@ -114,33 +94,20 @@ export async function GET(
       });
     }
   } catch {
-    // Database fallback
-  }
-
-  // Check fallback known certificates
-  const fallback = FALLBACK_PUBLIC_CERTS.find(
-    (c) =>
-      c.verificationCode.toUpperCase() === normalized ||
-      c.certificateNumber.toUpperCase() === normalized
-  );
-
-  if (fallback) {
-    return NextResponse.json({
-      ok: true,
-      certificate: {
-        ...fallback,
-        patientName: maskPatientName(fallback.patientName),
-        verifiedAt: new Date().toISOString(),
-        isOfficial: true,
-      },
-    });
+    // Database unavailable — answer honestly instead of attesting to
+    // fabricated records (audit run-1, finding
+    // cert-verify-hardcoded-fallback-official): a miss or an outage must
+    // never fall through to hard-coded "official" demo certificates.
+    return NextResponse.json(
+      { ok: false, error: "Verification is temporarily unavailable. Please try again shortly." },
+      { status: 503 }
+    );
   }
 
   return NextResponse.json(
     {
       ok: false,
       error: "Medical certificate not found or verification code is invalid.",
-      code: normalized,
     },
     { status: 404 }
   );

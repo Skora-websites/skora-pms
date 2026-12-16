@@ -1,7 +1,7 @@
 import { Metadata } from "next";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck, AlertTriangle, ArrowLeft, User, FileText, Building2 } from "lucide-react";
-import { eq, or } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { medicalCertificates } from "@/lib/db/schema";
 
@@ -22,80 +22,59 @@ function maskPatientName(name: string): string {
     .join(" ");
 }
 
-const FALLBACK_PUBLIC_CERTS = [
-  {
-    certificateNumber: "MC-2026-4412",
-    verificationCode: "VER-9812-4412",
-    patientName: "Rajat Sharma",
-    patientAge: 32,
-    patientGender: "Male",
-    certificateType: "sick_leave",
-    diagnosis: "Acute Viral Gastroenteritis with moderate dehydration",
-    restFromDate: "2026-11-10",
-    restToDate: "2026-11-13",
-    fitToResumeDate: "2026-11-14",
-    doctorRemarks: "Advised oral rehydration salts, bland diet, and strict rest for 3 days.",
-    issuedDate: "2026-11-10",
-    doctorName: "Dr. Sarah Jenkins",
-    doctorRegistrationNumber: "MCI-48921-A",
-    clinicName: "SkoraCare Health Clinic (Main OPD)",
-    status: "issued",
-  },
-  {
-    certificateNumber: "MC-2026-3981",
-    verificationCode: "VER-1123-3981",
-    patientName: "Priya Patel",
-    patientAge: 28,
-    patientGender: "Female",
-    certificateType: "fitness",
-    diagnosis: "Post-Infectious Convalescence (Recovered)",
-    restFromDate: null,
-    restToDate: null,
-    fitToResumeDate: "2026-11-06",
-    doctorRemarks: "Examined and found clinically asymptomatic, afebrile, and fit to resume regular employment duties.",
-    issuedDate: "2026-11-05",
-    doctorName: "Dr. Sarah Jenkins",
-    doctorRegistrationNumber: "MCI-48921-A",
-    clinicName: "SkoraCare Health Clinic (Main OPD)",
-    status: "issued",
-  },
-];
-
+/**
+ * Public verification page (audit run-1, findings cert-verify-*):
+ *  - lookup by verification code ONLY — the certificate number is an
+ *    internal reference and must not be publicly enumerable;
+ *  - no fabricated fallback records — a miss or a database error renders
+ *    an honest not-found/unavailable state, never an "official" demo cert;
+ *  - verification-grade facts only — clinical detail (diagnosis, age,
+ *    gender, rest periods, remarks) is not rendered from the record.
+ */
 export default async function CertificateVerifyPage({
   params,
 }: {
   params: Promise<{ code: string }>;
 }) {
   const { code } = await params;
-  const normalized = decodeURIComponent(code).trim().toUpperCase();
+  const normalized = decodeURIComponent(code).trim().toLowerCase();
 
-  let cert: any = null; // eslint-disable-line @typescript-eslint/no-explicit-any
+  let cert: {
+    certificateNumber: string;
+    verificationCode: string;
+    patientName: string;
+    certificateType: string;
+    issuedDate: string | null;
+    doctorName: string;
+    doctorRegistrationNumber: string | null;
+    clinicName: string | null;
+    status: string | null;
+  } | null = null;
+  let lookupFailed = false;
 
   try {
     const rows = await db
-      .select()
+      .select({
+        certificateNumber: medicalCertificates.certificateNumber,
+        verificationCode: medicalCertificates.verificationCode,
+        patientName: medicalCertificates.patientName,
+        certificateType: medicalCertificates.certificateType,
+        issuedDate: medicalCertificates.issuedDate,
+        doctorName: medicalCertificates.doctorName,
+        doctorRegistrationNumber: medicalCertificates.doctorRegistrationNumber,
+        clinicName: medicalCertificates.clinicName,
+        status: medicalCertificates.status,
+      })
       .from(medicalCertificates)
-      .where(
-        or(
-          eq(medicalCertificates.verificationCode, normalized),
-          eq(medicalCertificates.certificateNumber, normalized)
-        )
-      )
+      .where(eq(medicalCertificates.verificationCode, normalized))
       .limit(1);
 
     if (rows && rows.length > 0) {
       cert = rows[0];
     }
   } catch {
-    // Database query fallback
-  }
-
-  if (!cert) {
-    cert = FALLBACK_PUBLIC_CERTS.find(
-      (c) =>
-        c.verificationCode.toUpperCase() === normalized ||
-        c.certificateNumber.toUpperCase() === normalized
-    );
+    // Database unavailable — say so; never fall back to fabricated records.
+    lookupFailed = true;
   }
 
   const isVerified = Boolean(cert && cert.status !== "revoked");
@@ -178,8 +157,7 @@ export default async function CertificateVerifyPage({
                   </div>
                   <div className="text-base font-bold text-slate-900">{maskPatientName(cert.patientName)}</div>
                   <div className="text-xs text-slate-600">
-                    {cert.patientAge ? `${cert.patientAge} Years` : "Age not specified"}
-                    {cert.patientGender ? ` • ${cert.patientGender}` : ""}
+                    Name partially masked — full identity is on the document itself.
                   </div>
                 </div>
 
@@ -196,50 +174,11 @@ export default async function CertificateVerifyPage({
                 </div>
               </div>
 
-              {/* Clinical Evaluation & Diagnosis */}
-              <div className="space-y-4 border-t border-slate-100 pt-5">
-                <div>
-                  <div className="text-xs uppercase font-semibold text-slate-500 tracking-wider">
-                    Clinical Diagnosis / Findings
-                  </div>
-                  <div className="text-sm font-semibold text-slate-900 mt-1 bg-amber-50/60 p-3 rounded-lg border border-amber-200/60">
-                    {cert.diagnosis}
-                  </div>
-                </div>
-
-                {/* Rest / Fitness Dates */}
-                {(cert.restFromDate || cert.fitToResumeDate) && (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {cert.restFromDate && (
-                      <div className="p-3 rounded-lg bg-slate-50 border border-slate-100">
-                        <div className="text-xs text-slate-500 font-medium">Rest Recommended</div>
-                        <div className="text-sm font-bold text-slate-800 mt-0.5">
-                          {cert.restFromDate} {cert.restToDate ? `to ${cert.restToDate}` : ""}
-                        </div>
-                      </div>
-                    )}
-                    {cert.fitToResumeDate && (
-                      <div className="p-3 rounded-lg bg-emerald-50/50 border border-emerald-100">
-                        <div className="text-xs text-emerald-700 font-medium">Fit to Resume Duties</div>
-                        <div className="text-sm font-bold text-emerald-900 mt-0.5">
-                          {cert.fitToResumeDate}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {cert.doctorRemarks && (
-                  <div>
-                    <div className="text-xs uppercase font-semibold text-slate-500 tracking-wider">
-                      Doctor Remarks & Advice
-                    </div>
-                    <p className="text-sm text-slate-700 mt-1 leading-relaxed">
-                      {cert.doctorRemarks}
-                    </p>
-                  </div>
-                )}
-              </div>
+              {/* Verification scope note (audit run-1): clinical detail —
+                  diagnosis, age, gender and rest periods — is deliberately
+                  not published through the public verification portal. The
+                  presented document itself carries the clinical content; this
+                  page attests that the document is genuine. */}
 
               {/* Doctor & Facility Stamp */}
               <div className="border-t border-slate-100 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-slate-50/80 p-4 rounded-xl border">
@@ -281,10 +220,19 @@ export default async function CertificateVerifyPage({
             <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-8 h-8" />
             </div>
-            <h1 className="text-2xl font-bold text-slate-900">Certificate Not Found</h1>
+            <h1 className="text-2xl font-bold text-slate-900">
+              {lookupFailed
+                ? "Verification Temporarily Unavailable"
+                : cert
+                  ? "Certificate Revoked"
+                  : "Certificate Not Found"}
+            </h1>
             <p className="text-sm text-slate-600 max-w-md mx-auto">
-              We could not find an official medical certificate matching the verification code{" "}
-              <span className="font-mono font-bold text-slate-900">&quot;{normalized}&quot;</span>.
+              {lookupFailed
+                ? "We could not reach the verification records right now. Please try again in a moment."
+                : cert
+                  ? "This certificate exists but has been revoked by the issuing clinic — it is no longer valid."
+                  : `We could not find an official medical certificate matching the verification code "${normalized}".`}
             </p>
             <div className="pt-4">
               <Link

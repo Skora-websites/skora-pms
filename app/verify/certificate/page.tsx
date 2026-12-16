@@ -55,7 +55,7 @@ export default function CertificateSearchPortal() {
               Verify Medical Certificate
             </h1>
             <p className="text-sm text-slate-600 max-w-sm mx-auto">
-              Enter the unique verification code or certificate number from the document to validate its authenticity.
+              Enter the unique verification code printed on the document to validate its authenticity.
             </p>
           </div>
 
@@ -65,7 +65,7 @@ export default function CertificateSearchPortal() {
                 type="text"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="e.g. VER-9812-4412 or MC-2026-4412"
+                placeholder="Enter the verification code"
                 className="w-full px-4 py-3 text-center uppercase tracking-wider font-mono text-sm border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition"
                 required
               />

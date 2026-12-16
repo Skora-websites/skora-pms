@@ -2,8 +2,9 @@ import { NextRequest } from "next/server";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { billings, transactions } from "@/lib/db/schema";
-import { apiError, apiOk } from "@/app/api/mobile/_helpers";
+import { apiError, apiOk, requirePatientActor } from "@/app/api/mobile/_helpers";
 import {
+  fetchRazorpayOrder,
   fetchRazorpayPayment,
   verifyRazorpaySignature,
 } from "@/lib/packages/razorpay";
@@ -16,11 +17,29 @@ export const runtime = "nodejs";
 /**
  * POST /api/mobile/patient/bills/[id]/verify
  * Verifies Razorpay payment signature and marks the bill paid.
+ *
+ * Three invariants close the verify surface (security audit run-1, finding
+ * bill-verify-no-auth-cross-order-replay):
+ *   1. AUTH — only the bill's own patient may verify (the parity the deleted
+ *      checkout route enforced; this twin had lost it entirely).
+ *   2. BINDING — the presented Razorpay order must be an order THIS system
+ *      created FOR THIS BILL. The checkout flow stamps the bill id into the
+ *      order notes at creation; the verify path fetches the order server-side
+ *      and requires notes.billId to match the path bill. A package payment's
+ *      order carries no bill note and is refused here — it can only fulfill
+ *      its own package through /api/packages/verify.
+ *   3. SINGLE USE — a Razorpay payment id is applied at most once: the
+ *      ledger insert is skipped when a razorpay transaction with the same
+ *      reference already exists (checked inside the write transaction, so a
+ *      concurrent replay rolls back instead of double-crediting).
  */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const user = await requirePatientActor();
+  if (user instanceof Response) return user;
+
   const { id } = await params;
   const billId = Number(id);
   if (!Number.isInteger(billId)) {
@@ -59,6 +78,21 @@ export async function POST(
     return apiError("Payment does not match the requested order", 400);
   }
 
+  // 3. Order binding — the order must have been created by this system FOR
+  // THIS BILL (the checkout flow stamps billId into the order notes). A
+  // missing or mismatched note refuses the payment: package orders fulfill
+  // through their own route, and a foreign order must never credit a bill.
+  let order: Awaited<ReturnType<typeof fetchRazorpayOrder>> = null;
+  try {
+    order = await fetchRazorpayOrder(orderId);
+  } catch {
+    return apiError("Payment confirmation is delayed. Please retry shortly.", 502);
+  }
+  const notesBillId = Number(order?.notes?.billId);
+  if (!order || !Number.isInteger(notesBillId) || notesBillId !== billId) {
+    return apiError("This payment was not made for this bill", 400);
+  }
+
   const [bill] = await db
     .select({
       id: billings.id,
@@ -71,7 +105,13 @@ export async function POST(
       status: billings.status,
     })
     .from(billings)
-    .where(and(eq(billings.id, billId), isNull(billings.deletedAt)));
+    .where(
+      and(
+        eq(billings.id, billId),
+        eq(billings.patientId, user.id), // only the bill's own patient
+        isNull(billings.deletedAt)
+      )
+    );
 
   if (!bill) {
     return apiError("Bill not found", 404);
@@ -79,7 +119,7 @@ export async function POST(
 
   const paidAmount = Number(payment.amount) / 100;
 
-  // 3. Atomically update bill and insert doctor's income transaction row
+  // 4. Atomically update bill and insert doctor's income transaction row
   const incomeDoctorId = bill.doctorId ?? bill.patientId;
 
   // Status honesty fix (audit S-fix): a PARTIAL Razorpay payment must not
@@ -89,7 +129,21 @@ export async function POST(
   const newPending = Math.max(0, Number(bill.pendingAmount ?? "0") - paidAmount);
   const newStatus = newPending <= 0 ? "paid" : "partial";
 
+  let alreadyApplied = false;
   await db.transaction(async (tx) => {
+    // SINGLE USE: a razorpay payment id maps to at most one ledger row. The
+    // check runs inside the write transaction, so a concurrent replay either
+    // sees the committed row or serializes behind it — never double-credits.
+    const [dupe] = await tx
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(and(eq(transactions.referenceNumber, paymentId), eq(transactions.paymentMethod, "razorpay")))
+      .limit(1);
+    if (dupe) {
+      alreadyApplied = true;
+      return;
+    }
+
     await tx
       .update(billings)
       .set({
@@ -113,6 +167,10 @@ export async function POST(
       createdBy: "patient",
     });
   });
+
+  if (alreadyApplied) {
+    return apiError("This payment has already been applied", 409);
+  }
 
   // Owner/doctor split at rest (spec Flow 5) — only when the bill is now
   // fully paid. Idempotent + never throws.

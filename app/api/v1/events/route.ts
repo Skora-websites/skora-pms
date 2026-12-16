@@ -14,7 +14,13 @@ import { subscribeChange } from "@/lib/crud/events";
  *
  * Each connection holds one Redis subscriber (or joins the in-process bus);
  * events for entities the caller cannot read are filtered out BEFORE the
- * stream writes them — the stream is never a metadata leak.
+ * stream writes them, and each event is reduced to {entity, op, at} — the
+ * row id and origin instance are stripped (audit run-1, finding
+ * events-stream-cross-tenant-id-leak): the fan-out channel is global across
+ * tenants, so a raw event would disclose other tenants' row ids to any
+ * staff subscriber. The web consumer (components/live-sync-reloader.tsx)
+ * triggers a debounced router.refresh() per matching entity and never reads
+ * the id, so the reduced shape loses nothing.
  */
 
 export const dynamic = "force-dynamic";
@@ -45,7 +51,10 @@ export async function GET(request: NextRequest) {
         unsubscribe = subscribeChange((event) => {
           const cfg = getEntity(event.entity);
           if (!cfg || !can(cfg, "list", user.role)) return; // row-level rules may hide it
-          send(`event: change\ndata: ${JSON.stringify(event)}\n\n`);
+          // Reduce before the wire: no row id, no origin instance — the
+          // global fan-out must not leak cross-tenant identifiers.
+          const reduced = { entity: event.entity, op: event.op, at: event.at };
+          send(`event: change\ndata: ${JSON.stringify(reduced)}\n\n`);
         });
 
         heartbeat = setInterval(() => send(`: ping\n\n`), 30_000);

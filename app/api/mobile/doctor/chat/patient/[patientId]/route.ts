@@ -1,7 +1,7 @@
-import { and, asc, eq, gt } from "drizzle-orm";
+import { and, asc, eq, gt, or, sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { messages, users } from "@/lib/db/schema";
+import { appointments, consultations, messages, testBookings, users } from "@/lib/db/schema";
 import { requireApiRole } from "@/lib/auth/guard";
 import { apiError, apiOk, csrfGuard, anchorDoctorId } from "@/app/api/mobile/_helpers";
 import {
@@ -33,6 +33,13 @@ export async function GET(
     return apiError("Invalid patient ID.", 400);
   }
 
+  // Practice scope (audit run-1, finding doctor-chat-cross-tenant-messaging):
+  // a doctor may only open a chat with a PATIENT inside their own practice —
+  // the same care-relationship predicate lib/queries/doctor.ts uses for the
+  // patients list. Without this, any doctor could message (and notify) any
+  // user id on the platform and enumerate user ids via the 404 difference.
+  // Out-of-scope and nonexistent ids answer identically (404).
+  const doctorId = anchorDoctorId(user);
   const [patient] = await db
     .select({
       id: users.id,
@@ -40,13 +47,23 @@ export async function GET(
       phone: users.phone,
     })
     .from(users)
-    .where(eq(users.id, patientId));
+    .where(
+      and(
+        eq(users.id, patientId),
+        eq(users.role, "patient"),
+        or(
+          eq(users.referenceRoleId, doctorId),
+          sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.doctorId} = ${doctorId} AND ${appointments.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${consultations.doctorId} = ${doctorId} AND ${consultations.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${testBookings.doctorId} = ${doctorId} AND ${testBookings.patientId} = ${users.id})`
+        )
+      )
+    );
 
   if (!patient) {
     return apiError("Patient not found.", 404);
   }
 
-  const doctorId = anchorDoctorId(user);
   const roomId = await getOrCreateDirectRoom(patientId, doctorId);
 
   // Keyset catch-up page (specs/api-platform pagination): `?after=<id>`
@@ -129,7 +146,28 @@ export async function POST(
   if (!content) return apiError("Message cannot be empty.", 400);
   if (content.length > 5000) return apiError("Message must be at most 5000 characters.", 400);
 
+  // Practice scope — same predicate as the GET path (audit run-1): only the
+  // doctor's own patients are reachable, out-of-scope ids answer 404.
   const doctorId = anchorDoctorId(user);
+  const [patient] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(users.id, patientId),
+        eq(users.role, "patient"),
+        or(
+          eq(users.referenceRoleId, doctorId),
+          sql`EXISTS (SELECT 1 FROM ${appointments} WHERE ${appointments.doctorId} = ${doctorId} AND ${appointments.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${consultations} WHERE ${consultations.doctorId} = ${doctorId} AND ${consultations.patientId} = ${users.id})`,
+          sql`EXISTS (SELECT 1 FROM ${testBookings} WHERE ${testBookings.doctorId} = ${doctorId} AND ${testBookings.patientId} = ${users.id})`
+        )
+      )
+    );
+  if (!patient) {
+    return apiError("Patient not found.", 404);
+  }
+
   const roomId = await getOrCreateDirectRoom(patientId, doctorId);
 
   const message = await sendDirectMessage({
