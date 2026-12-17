@@ -234,3 +234,67 @@ requirement; no spec-level behavior change). Implemented 2026-12-17. Backend-onl
 
 ## Gates
 Backend tsc 0 · 393 tests / 392 pass / 0 fail / 1 skip · 151 actions guarded · 123 routes · CI pending push.
+
+---
+
+# Implementation Tracker — implement-secure-secrets-and-healthcare-data-protection
+
+Change: `implement-secure-secrets-and-healthcare-data-protection` (OpenSpec root: skora-mobile).
+Implemented 2026-12-17 across BOTH repositories.
+
+## Delivered (backend — skoracare_old)
+- Boot-time `validateEnv()` (lib/config.ts) wired into the instrumentation hook: enabled-feature
+  credential pairs checked at startup, ALL problems named in one error (AUTH_SECRET, push token,
+  AI TTS key shape + model list).
+- TTS config moved server-side (AI_TTS_* block in lib/config; disabled by default until the
+  operator provisions the credential).
+- `POST /api/mobile/ai/tts` (125 routes): CSRF → session → matrix floor (schedule area) →
+  validation seam → sliding-window burst bound (RATE_LIMIT.aiTts) → Redis daily quota
+  (lib/security/quota.ts, fail-open) → bounded provider sweep with per-attempt AbortController
+  timeout (lib/ai/tts-provider.ts). New error codes AI_QUOTA_EXCEEDED / AI_PROVIDER_UNAVAILABLE
+  (contracts synced both repos; codes-parity green).
+- Upload validation gate (lib/files/validate.ts): magic bytes decide, declared-vs-sniffed MIME
+  contradiction refused, per-field size caps, hostile-PDF structure gate (no /JavaScript,
+  /Launch, /OpenAction, /EmbeddedFile, truncated PDFs refused). Wired into consent-upload and
+  patient documents write paths.
+- Encryption at rest for medical categories (lib/files/encryption.ts + lib/security/file-key.ts,
+  distinct HKDF purpose "file-encryption", mdoc1: versioned prefix): patient documents encrypt on
+  write; the download route + consent bearer route decrypt transparently; legacy plaintext passes
+  through (no data migration).
+- Authenticated download route `GET /api/mobile/patient/documents/[id]/file` (the list route's
+  fileUrl previously pointed at a DELETED route — downloads were broken): ownership before bytes,
+  phi_read/authz_denied audit on every decision, containment, private/no-store.
+- Short-lived signed URLs (lib/files/signed-url.ts, HMAC over doc+exp+caller, 5-min TTL): minted
+  only for rows the list query already scoped to the caller; the file route re-proves caller
+  liveness + own-row equality.
+- Log redaction pass (lib/security/logger.ts): sensitive-key allowlist (otp/arrivalCode/token/
+  password/...) + recursive object redaction + credential-shape scrub; correlation ids survive.
+- Push payload allowlist (lib/notifications/payload-allowlist.ts) enforced at the sender
+  chokepoints (web push + native push); SOS announcement copy no longer carries patient name or
+  complaint text (two hub-announce test premises updated to the new contract).
+- Secret scanning (scripts/scan-secrets.mjs, dependency-free, fake-entropy-aware) wired into CI
+  in BOTH repos; mobile copy + npm run scan:secrets.
+- docs/runbooks/credential-rotation.md: rotation = env change + restart, never automated;
+  key-version convention; AUTH_SECRET exception documented.
+
+## Delivered (mobile — skora-mobile)
+- `src/voice-agent.ts` switched to the authenticated proxy (`skoracare.aiTts`); same briefing UX,
+  structured refusals surface as the existing degraded state.
+- `src/config.ts` Gemini key accessors + `EXPO_PUBLIC_GEMINI_API_KEY` + app.json extra gemini
+  entries REMOVED — no provider credential in source, config, or release artifacts.
+- Contract types synced (api-contracts.ts); src/__tests__/client-credential-hygiene.test.ts pins
+  the absence (accessor, env, provider host, key header, app.json).
+
+## Gates (this change)
+Backend: tsc 0 · 443 tests / 442 pass / 0 fail / 1 skip · 151 actions guarded · 125 routes ·
+storage-guard + permissions + api-inventory + db:migrate (none pending) + check-db-schema +
+scan-secrets all green. Mobile: tsc 0 · 49 tests pass · eslint 0 errors · scan-secrets clean ·
+api-contracts audit green.
+
+## Manual / deferred
+1. On-device smoke of the voice briefing via the proxy needs a device build (the degraded-state
+   path is unchanged and tested at the unit level).
+2. The AI TTS credential is NOT provisioned here — AI_TTS_ENABLED stays 0 until the operator
+   sets AI_TTS_PROVIDER_KEY + AI_TTS_MODELS and flips the switch (boot validation enforces the
+   pair). No production credential was rotated, created, or deleted in this change.
+3. Signed-URL adoption beyond the documents list is per-surface (design open question).

@@ -260,9 +260,15 @@ export function sosAnnouncementPushPayload(info: {
   tag: string;
   critical: boolean;
 } {
+  // Payload hygiene (specs/sensitive-data-hygiene): the complaint is
+  // clinical content — it never appears on a lock screen. The live SSE
+  // event (broadcastToMany above) and the app's emergency screen carry the
+  // full detail; the push is a pointer to act.
+  void info.complaint;
+  void info.patient;
   return {
     title: "🚨 Emergency request nearby",
-    body: `${info.patient} needs urgent help${info.complaint ? ` (${info.complaint})` : ""}.`,
+    body: "An emergency request nearby needs your response.",
     url: "/doctor/emergency",
     tag: "sos-new",
     // Emergency dispatch: persistent notification + double-buzz (see sw.js

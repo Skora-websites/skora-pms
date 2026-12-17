@@ -15,6 +15,7 @@
 import { db } from "@/lib/db";
 import { deviceTokens } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
+import { sanitizePushPayload } from "@/lib/notifications/payload-allowlist";
 import { EXPO_PUSH_ACCESS_TOKEN, EXPO_PUSH_TIMEOUT_MS, NATIVE_PUSH_ENABLED, NATIVE_PUSH_TTL_S } from "@/lib/config";
 
 const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
@@ -194,6 +195,9 @@ export async function sendNativePushToUser(
   payload: NativePushPayload
 ): Promise<number> {
   if (!NATIVE_PUSH_ENABLED) return 0;
+  // Payload allowlist (specs/sensitive-data-hygiene): the chokepoint strips
+  // undeclared/sensitive fields before anything leaves for the provider.
+  const safePayload = sanitizePushPayload(payload) as NativePushPayload;
   const rows = await db
     .select({ token: deviceTokens.token })
     .from(deviceTokens)
@@ -205,7 +209,7 @@ export async function sendNativePushToUser(
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), EXPO_PUSH_TIMEOUT_MS);
-    const result = await sendNativePushToMessages(tokens, payload, {
+    const result = await sendNativePushToMessages(tokens, safePayload, {
       post: async (url, body, headers) => {
         const response = await fetch(url, {
           method: "POST",

@@ -18,6 +18,12 @@ function numOrZero(value: string | undefined, fallback: number): number {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
+/** Toggle-style env: "0" disables, anything else (or unset) enables. */
+function enabled(value: string | undefined, dflt: boolean): boolean {
+  if (value === undefined || value === "") return dflt;
+  return value !== "0";
+}
+
 // ── App identity ─────────────────────────────────────────────────────────
 export const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -123,6 +129,9 @@ export const RATE_LIMIT = {
    */
   mobileApi: num(process.env.RATE_LIMIT_MOBILE_API, 600),
   mobileApiWindowMs: num(process.env.RATE_LIMIT_MOBILE_API_WINDOW_MINUTES, 1) * 60_000,
+  /** AI synthesis requests per user per minute (the DAILY quota is AI_TTS_DAILY_QUOTA). */
+  aiTts: num(process.env.RATE_LIMIT_AI_TTS, 6),
+  aiTtsWindowMs: num(process.env.RATE_LIMIT_AI_TTS_WINDOW_SECONDS, 60) * 1_000,
   /** Signup OTP verification attempts per email per 10-minute OTP window. */
   otpVerify: num(process.env.RATE_LIMIT_OTP_VERIFY, 10),
   /** Consent submissions per slug per hour. */
@@ -333,3 +342,83 @@ export const OLAMAPS_CLIENT_SECRET = process.env.OLAMAPS_CLIENT_SECRET?.trim() |
 export const OLAMAPS_ALLOWED_ORIGIN =
   process.env.OLAMAPS_ALLOWED_ORIGIN?.trim() || APP_URL;
 export const OLAMAPS_TIMEOUT_MS = num(process.env.OLAMAPS_TIMEOUT_MS, 5000);
+
+// ── AI voice synthesis (server-side TTS proxy) ──────────────────────────
+// The mobile app NEVER holds a provider key (see docs/runbooks/credential-
+// rotation.md): voice briefings go through POST /api/mobile/ai/tts, which
+// authenticates the caller and uses THIS server's credential — the same
+// pattern as the Ola Maps proxy above.
+/** Off until the operator provisions the credential: enabled ⇒ AI_TTS_PROVIDER_KEY required (validateEnv). */
+export const AI_TTS_ENABLED = enabled(process.env.AI_TTS_ENABLED, false);
+/** Server-held provider credential for voice synthesis (Google AI Studio key). */
+export const AI_TTS_PROVIDER_KEY = process.env.AI_TTS_PROVIDER_KEY?.trim() || null;
+/** Provider API base (Google Generative Language API). */
+export const AI_TTS_PROVIDER_BASE =
+  process.env.AI_TTS_PROVIDER_BASE?.trim() || "https://generativelanguage.googleapis.com";
+/** Model sweep order — first success wins (mirrors the old client list). */
+export const AI_TTS_MODELS = (process.env.AI_TTS_MODELS?.trim() || "")
+  .split(",")
+  .map((m) => m.trim())
+  .filter(Boolean);
+/** Voice name sent in speechConfig. */
+export const AI_TTS_VOICE = process.env.AI_TTS_VOICE?.trim() || "Kore";
+/** Per-attempt provider timeout (AbortController). */
+export const AI_TTS_TIMEOUT_MS = num(process.env.AI_TTS_TIMEOUT_MS, 20_000);
+/** Daily per-user synthesis quota (soft limit, Redis-counted, fail-open). */
+export const AI_TTS_DAILY_QUOTA = num(process.env.AI_TTS_DAILY_QUOTA, 40);
+/** Max briefing text length accepted at the validation seam. */
+export const AI_TTS_MAX_TEXT_CHARS = num(process.env.AI_TTS_MAX_TEXT_CHARS, 2000);
+
+// ── Boot-time environment validation ────────────────────────────────────
+
+/**
+ * Validate the environment for every ENABLED feature that needs a secret.
+ * Collects ALL problems into one error (an operator fixes everything in one
+ * restart, not one per restart). Reads process.env FRESH — call it at boot
+ * (instrumentation register) before the server accepts traffic.
+ *
+ * Notes:
+ * - AUTH_SECRET is unconditionally required (session signing + HKDF-derived
+ *   at-rest encryption key material both depend on it).
+ * - SECRETS_ENCRYPTION_KEY is optional by design (HKDF fallback) — no extra
+ *   check beyond AUTH_SECRET.
+ * - Feature toggles default OFF here must be turned on WITH their credential
+ *   (AI_TTS_ENABLED=1 + AI_TTS_PROVIDER_KEY) — a feature never boots half-
+ *   configured.
+ */
+export function validateEnv(): void {
+  const problems: string[] = [];
+
+  if (!process.env.AUTH_SECRET?.trim()) {
+    problems.push("AUTH_SECRET is required (session signing + at-rest encryption key derivation)");
+  }
+
+  // Native push: enabled by default; a missing token means silent failure at
+  // first SOS dispatch — catch it at boot instead.
+  if (enabled(process.env.NATIVE_PUSH_ENABLED, true) && !process.env.EXPO_PUSH_ACCESS_TOKEN?.trim()) {
+    problems.push(
+      "NATIVE_PUSH_ENABLED is on (default) but EXPO_PUSH_ACCESS_TOKEN is not set — set the token or NATIVE_PUSH_ENABLED=0"
+    );
+  }
+
+  // AI voice synthesis: the provider key must be present AND well-formed
+  // (Google AI Studio keys: AIza + 30+ key characters).
+  if (enabled(process.env.AI_TTS_ENABLED, false)) {
+    const key = process.env.AI_TTS_PROVIDER_KEY?.trim() ?? "";
+    if (!key) {
+      problems.push("AI_TTS_ENABLED is on but AI_TTS_PROVIDER_KEY is not set");
+    } else if (!/^AIza[0-9A-Za-z_-]{30,}$/.test(key)) {
+      problems.push("AI_TTS_PROVIDER_KEY does not look like a Google AI Studio key (AIza…, 35+ chars)");
+    }
+    if (!(process.env.AI_TTS_MODELS?.trim() ?? "").trim()) {
+      problems.push("AI_TTS_ENABLED is on but AI_TTS_MODELS is empty — set the model sweep order");
+    }
+  }
+
+  if (problems.length > 0) {
+    throw new Error(
+      `[boot] Environment validation failed — ${problems.length} problem(s):\n` +
+        problems.map((p) => `[boot]   - ${p}`).join("\n")
+    );
+  }
+}

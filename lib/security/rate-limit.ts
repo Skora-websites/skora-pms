@@ -191,6 +191,8 @@ export const authRateLimit = {
   businessRegistration: (email: string) =>
     rateLimit(`business-registration:${email}`, RATE_LIMIT.businessRegistration, 60 * 60_000),
   chatPoll: (userId: number) => rateLimit(`chat-poll:${userId}`, RATE_LIMIT.chatPoll, 60_000),
+  /** AI synthesis burst bound (specs/ai-tts-proxy) — the DAILY quota is a separate Redis counter (lib/security/quota.ts). */
+  aiTts: (userId: number) => rateLimit(`ai-tts:${userId}`, RATE_LIMIT.aiTts, RATE_LIMIT.aiTtsWindowMs),
   // SOS: at most N emergency requests per minute per patient.
   emergency: (userId: number) => rateLimit(`emergency:${userId}`, RATE_LIMIT.emergency, 60_000),
   // Vendor lab-report upload (audit V5): the endpoint is token-gated, not

@@ -60,6 +60,9 @@ jobs:
       - name: Verify API Inventory Freshness
         run: node scripts/generate-api-inventory.mjs --check
 
+      - name: Scan for Committed Secrets
+        run: node scripts/scan-secrets.mjs
+
   # =========================================================================
   # STAGE 1b: Automated Test Suite (needs a live MySQL — fixture suites write
   # through the real db singleton and sweep @fixture.test rows)

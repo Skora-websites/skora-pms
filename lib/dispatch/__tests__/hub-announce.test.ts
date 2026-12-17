@@ -23,19 +23,26 @@ const info = {
   patient: "Ramesh Kumar",
 };
 
-test("the alert copy carries the patient and their complaint", () => {
+test("the alert copy is a pointer to act — no patient name, no complaint on the lock screen", () => {
+  // Payload hygiene (specs/sensitive-data-hygiene): clinical content and
+  // patient identity never ride a push payload; the app fetches the full
+  // request detail in-app after the doctor acts on the alert.
   const payload = sosAnnouncementPushPayload(info);
 
   assert.equal(payload.title, "🚨 Emergency request nearby");
-  assert.equal(payload.body, "Ramesh Kumar needs urgent help (chest pain).");
+  assert.equal(payload.body, "An emergency request nearby needs your response.");
+  assert.ok(!payload.body.includes("Ramesh Kumar"), "no patient name in the visible copy");
+  assert.ok(!payload.body.includes("chest pain"), "no complaint (clinical content) in the visible copy");
   assert.equal(payload.url, "/doctor/emergency");
   assert.equal(payload.tag, "sos-new");
 });
 
-test("a complaint-less alert still reads as an emergency", () => {
-  const payload = sosAnnouncementPushPayload({ ...info, complaint: null });
+test("a complaint-less alert reads exactly like one with a complaint", () => {
+  // The copy must not leak WHICH details exist by varying with the complaint.
+  const withComplaint = sosAnnouncementPushPayload(info);
+  const withoutComplaint = sosAnnouncementPushPayload({ ...info, complaint: null });
 
-  assert.equal(payload.body, "Ramesh Kumar needs urgent help.");
+  assert.equal(withComplaint.body, withoutComplaint.body);
 });
 
 test("the emergency flag every channel keys on is set", () => {

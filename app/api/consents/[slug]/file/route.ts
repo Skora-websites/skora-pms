@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { appointmentConsultConsents, appointments } from "@/lib/db/schema";
 import { CONSENT_TTL_MS } from "@/lib/files/consent-upload";
 import { resolveWithinStorage } from "@/lib/utils/uploads";
+import { decryptDocumentBytes, isEncryptedDocument } from "@/lib/files/encryption";
 
 export const runtime = "nodejs";
 
@@ -83,7 +84,13 @@ export async function GET(
   }
 
   try {
-    const bytes = await fs.readFile(resolved);
+    let bytes = await fs.readFile(resolved);
+    // Consent certificates are encrypted at rest
+    // (specs/medical-document-security); the bearer link's TTL'd slug IS the
+    // authorization, so decryption rides the same admission.
+    if (isEncryptedDocument(bytes)) {
+      bytes = Buffer.from(decryptDocumentBytes(bytes));
+    }
     const disposition = ext === ".pdf" ? "inline" : "inline";
     return new Response(bytes, {
       headers: {

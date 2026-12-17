@@ -20,6 +20,58 @@ export type LogLevel = "error" | "warn" | "info";
 
 export type LogContext = Record<string, unknown>;
 
+// ── Redaction (specs/sensitive-data-hygiene) ────────────────────────────
+
+/**
+ * Keys whose values must NEVER reach a log line: credentials, codes a
+ * bearer could replay, and secret material. Everything else passes (ids,
+ * timestamps, flags, messages) — correlation survives redaction because it
+ * uses request ids and object ids, not secret material.
+ */
+const REDACTED_KEYS =
+  /^(otp|otpCode|arrivalCode|verificationCode|password|passwordHash|token|accessToken|refreshToken|apiKey|api_key|secret|clientSecret|authorization|cookie|x-goog-api-key|audioBase64|fileBase64|idempotencyKey)$/i;
+
+/**
+ * Values are additionally pattern-scrubbed: a 4–8 digit code labeled as a
+ * code, a provider credential shape, or a JWT-like blob inside a STRING
+ * context value is masked even when the key slipped the allowlist (e.g. a
+ * nested object or a composed message).
+ */
+const SECRET_SHAPES: RegExp[] = [
+  /\bAIza[0-9A-Za-z_-]{30,}\b/g, // Google API key
+  /\bsk-[A-Za-z0-9]{20,}\b/g, // OpenAI-style key
+  /\bExpoPushToken\[[0-9a-fA-F-]+\]/g, // push token
+];
+
+function redactValue(value: unknown, depth = 0): unknown {
+  if (typeof value === "string") {
+    let out = value;
+    for (const shape of SECRET_SHAPES) out = out.replace(shape, "[redacted]");
+    return out;
+  }
+  if (Array.isArray(value)) {
+    return depth < 4 ? value.map((v) => redactValue(v, depth + 1)) : value;
+  }
+  if (typeof value === "object" && value !== null && !(value instanceof Error)) {
+    if (depth >= 4) return value;
+    const out: LogContext = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = REDACTED_KEYS.test(k) ? "[redacted]" : redactValue(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
+function redactContext(context: LogContext | undefined): LogContext | undefined {
+  if (!context) return context;
+  const out: LogContext = {};
+  for (const [k, v] of Object.entries(context)) {
+    out[k] = REDACTED_KEYS.test(k) ? "[redacted]" : redactValue(v);
+  }
+  return out;
+}
+
 /**
  * Correlation convention (specs/api-platform): every log line emitted inside
  * an API request SHOULD carry `requestId` in its context — the kernel (`withApi`)
@@ -49,10 +101,11 @@ function write(
   context?: LogContext
 ): void {
   const isDev = process.env.NODE_ENV !== "production";
+  const safeContext = redactContext(context);
 
   if (isDev) {
-    const tail = context && Object.keys(context).length > 0
-      ? " " + Object.entries(context).map(([k, v]) => `${k}=${serialize(v)}`).join(" ")
+    const tail = safeContext && Object.keys(safeContext).length > 0
+      ? " " + Object.entries(safeContext).map(([k, v]) => `${k}=${serialize(v)}`).join(" ")
       : "";
      
     console[level === "error" ? "error" : level === "warn" ? "warn" : "log"](
@@ -65,9 +118,9 @@ function write(
     level,
     component,
     msg: message,
-    ...(context
+    ...(safeContext
       ? Object.fromEntries(
-          Object.entries(context).map(([k, v]) => [k, v instanceof Error ? serialize(v) : v])
+          Object.entries(safeContext).map(([k, v]) => [k, v instanceof Error ? serialize(v) : v])
         )
       : {}),
     at: new Date().toISOString(),

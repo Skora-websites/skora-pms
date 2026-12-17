@@ -4,7 +4,10 @@ import path from "node:path";
 import { db } from "@/lib/db";
 import { consultationPrescriptionUploads, users } from "@/lib/db/schema";
 import { apiError, apiOk, csrfGuard, requireMobileUser } from "@/app/api/mobile/_helpers";
-import { sniffDocument, STORAGE_DIR } from "@/lib/utils/uploads";
+import { STORAGE_DIR } from "@/lib/utils/uploads";
+import { validateMedicalUpload } from "@/lib/files/validate";
+import { encryptDocumentBytes } from "@/lib/files/encryption";
+import { mintSignedUrlParams } from "@/lib/files/signed-url";
 import { authorizeFloor, authorizeObject, denialResponse } from "@/lib/authz/http";
 
 export const runtime = "nodejs";
@@ -100,6 +103,10 @@ export async function GET() {
       fileSize: meta.fileSize,
       notes: meta.comment || null,
       fileUrl: `/api/mobile/patient/documents/${r.id}/file`,
+      // Short-lived signed variant (specs/medical-document-security): minted
+      // only for rows the list query ALREADY scoped to this caller, valid 5
+      // minutes, single document — for non-cookie viewers.
+      signedFileUrl: `/api/mobile/patient/documents/${r.id}/file?${mintSignedUrlParams(r.id, user.id).toString()}`,
       createdAt: fallbackDate.toISOString(),
     };
   });
@@ -123,6 +130,7 @@ export async function POST(request: Request) {
   let buffer: Buffer | null = null;
   let originalName = "document.pdf";
   let title = "Medical Document";
+  let declaredType = "";
   let category: DocumentCategory = "other";
   let recordDate = new Date().toISOString().slice(0, 10);
   let comment: string | undefined;
@@ -149,6 +157,9 @@ export async function POST(request: Request) {
     }
 
     const base64Clean = body.fileBase64.replace(/^data:[^;]+;base64,/, "");
+    // The data-URL prefix is the client's declared content type (may be
+    // absent — the gate only refuses CONTRADICTIONS).
+    declaredType = body.fileBase64.match(/^data:([^;]+);base64,/)?.[1] ?? "";
     buffer = Buffer.from(base64Clean, "base64");
     if (body.fileName) originalName = body.fileName;
     if (body.title?.trim()) title = body.title.trim().slice(0, 100);
@@ -175,6 +186,7 @@ export async function POST(request: Request) {
     if (typeof (file as File).name === "string" && (file as File).name) {
       originalName = (file as File).name;
     }
+    declaredType = file.type || "";
 
     const formTitle = formData.get("title");
     if (typeof formTitle === "string" && formTitle.trim()) title = formTitle.trim().slice(0, 100);
@@ -193,20 +205,19 @@ export async function POST(request: Request) {
     return apiError("Unsupported Content-Type. Use multipart/form-data or application/json.", 415);
   }
 
-  if (!buffer || buffer.length === 0) {
-    return apiError("File is empty.", 400);
+  // The validation gate (specs/medical-document-security): magic bytes
+  // decide, the declared type may not contradict, the size cap binds, and
+  // hostile PDF structure is refused before anything is written.
+  const validated = await validateMedicalUpload({
+    bytes: buffer,
+    declaredType,
+    maxBytes: 10 * 1024 * 1024,
+    fieldLabel: "a medical document",
+  });
+  if (!validated.ok) {
+    return apiError(validated.reason, 400);
   }
-
-  // Max 10MB
-  if (buffer.length > 10 * 1024 * 1024) {
-    return apiError("File exceeds 10MB limit.", 400);
-  }
-
-  // Sniff magic bytes
-  const sniffedExt = sniffDocument(buffer);
-  if (!sniffedExt) {
-    return apiError("Invalid file type. Only PDF and image formats (JPEG, PNG, WebP) are allowed.", 400);
-  }
+  const sniffedExt = validated.kind;
 
   // Sanitize filename & extension
   const safeBase = path.basename(originalName, path.extname(originalName)).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 50);
@@ -216,7 +227,10 @@ export async function POST(request: Request) {
 
   await fs.mkdir(absoluteDir, { recursive: true });
   const absoluteTarget = path.join(absoluteDir, targetFileName);
-  await fs.writeFile(absoluteTarget, buffer);
+  // Medical documents are encrypted at rest (specs/medical-document-security):
+  // the stored bytes are AES-256-GCM ciphertext under the server's file key;
+  // the authenticated read path decrypts transparently.
+  await fs.writeFile(absoluteTarget, encryptDocumentBytes(validated.bytes));
 
   const storedPath = path.posix.join(relativeDir, targetFileName);
 

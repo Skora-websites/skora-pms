@@ -69,6 +69,12 @@ export const ERROR_CODES = [
   // ── Subscriptions / packages ───────────────────────────────────────
   /** The practice's trial or paid access has expired (module-gated areas). */
   "SUBSCRIPTION_EXPIRED",
+
+  // ── AI services ───────────────────────────────────────────────────
+  /** The caller exhausted their daily usage quota for this AI feature. */
+  "AI_QUOTA_EXCEEDED",
+  /** The upstream AI provider failed or timed out within the bounded retry budget. */
+  "AI_PROVIDER_UNAVAILABLE",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -97,6 +103,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   BILLING_LEDGER_REJECTED: 409,
   CERTIFICATE_NOT_ISSUABLE: 409,
   SUBSCRIPTION_EXPIRED: 403,
+  AI_QUOTA_EXCEEDED: 429,
+  AI_PROVIDER_UNAVAILABLE: 503,
 };
 
 /** Type guard: is this string one of the registry's codes? */

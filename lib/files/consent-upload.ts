@@ -3,8 +3,9 @@ import "server-only";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { MAX_CONSENT_FILE_BYTES, mbLabel } from "@/lib/config";
-import { sniffDocument } from "@/lib/utils/uploads";
+import { MAX_CONSENT_FILE_BYTES } from "@/lib/config";
+import { validateMedicalUpload } from "@/lib/files/validate";
+import { encryptDocumentBytes } from "@/lib/files/encryption";
 
 // Uploaded consent files live outside public/ (PHI-safe), served via
 // authenticated API routes only.
@@ -27,13 +28,20 @@ export async function saveConsentFile(file: File): Promise<string | null> {
   if (file.size === 0) return null;
   // Message derived from the configured cap (audit F-25): raising
   // MAX_CONSENT_FILE_SIZE in the environment previously kept saying "5 MB".
-  if (file.size > MAX_CONSENT_FILE_BYTES)
-    throw new Error(`File must be under ${mbLabel(MAX_CONSENT_FILE_BYTES)} MB.`);
   const bytes = Buffer.from(await file.arrayBuffer());
-  const kind = sniffDocument(bytes);
-  if (!kind) throw new Error("Only JPG, PNG or PDF files are allowed.");
+  const validated = await validateMedicalUpload({
+    bytes,
+    declaredType: file.type,
+    maxBytes: MAX_CONSENT_FILE_BYTES,
+    fieldLabel: "a consent document",
+  });
+  if (!validated.ok) throw new Error(validated.reason);
+  const kind = validated.kind;
   const filename = `${crypto.randomUUID()}.${kind}`;
   await fs.mkdir(CONSENT_FILES_DIR, { recursive: true });
-  await fs.writeFile(path.join(CONSENT_FILES_DIR, filename), bytes);
+  // Consent certificates are encrypted at rest
+  // (specs/medical-document-security) — the bearer route decrypts under the
+  // same slug-TTL admission.
+  await fs.writeFile(path.join(CONSENT_FILES_DIR, filename), encryptDocumentBytes(validated.bytes));
   return `consent-files/${filename}`;
 }

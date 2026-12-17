@@ -51,4 +51,11 @@ export async function register(): Promise<void> {
   if (clusterSize > 1 && multiInstanceReady) {
     console.log("[boot] multi-instance detected; Redis-backed limiter + hub active.");
   }
+
+  // Enabled-feature credential validation (secrets-management spec): a
+  // feature never serves requests with a missing/malformed credential —
+  // fail startup with one named error listing every problem.
+  const { validateEnv } = await import("./lib/config");
+  validateEnv();
+  console.log("[boot] environment validation passed.");
 }

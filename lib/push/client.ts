@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { pushSubscriptions } from "@/lib/db/schema";
 import { eq } from "drizzle-orm";
 import { isAllowedPushEndpoint } from "@/lib/push/endpoint";
+import { sanitizePushPayload } from "@/lib/notifications/payload-allowlist";
 
 /**
  * Web Push sender for PWA background notifications (e.g. SOS emergency
@@ -79,13 +80,16 @@ export async function sendPushToUser(
   payload: { title: string; body: string; url?: string; tag?: string; critical?: boolean }
 ): Promise<number> {
   if (!configured) return 0;
+  // Payload allowlist (specs/sensitive-data-hygiene): the chokepoint strips
+  // undeclared/sensitive fields before anything leaves for the provider.
+  const safePayload = sanitizePushPayload(payload);
   const subs = await db
     .select({ endpoint: pushSubscriptions.endpoint, auth: pushSubscriptions.auth, p256dh: pushSubscriptions.p256dh })
     .from(pushSubscriptions)
     .where(eq(pushSubscriptions.userId, userId));
   let sent = 0;
   for (const sub of subs) {
-    if (await sendPushToSubscription(sub, payload)) sent++;
+    if (await sendPushToSubscription(sub, safePayload)) sent++;
   }
   return sent;
 }

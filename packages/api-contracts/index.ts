@@ -170,6 +170,8 @@ export const ERROR_CODES = [
   "BILLING_LEDGER_REJECTED",
   "CERTIFICATE_NOT_ISSUABLE",
   "SUBSCRIPTION_EXPIRED",
+  "AI_QUOTA_EXCEEDED",
+  "AI_PROVIDER_UNAVAILABLE",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -456,7 +458,26 @@ export type ChangeEvent = {
   instance?: string;
 };
 
-// ── Endpoints (the full wire surface) ──────────────────────────────────────
+// ── AI services ───────────────────────────────────────────────────────────
+
+/** POST /api/mobile/ai/tts — synthesized speech for the voice briefing. */
+export type AiTtsResponse = {
+  /** Base64-encoded audio in the format named by `mimeType`. */
+  audioBase64: string;
+  mimeType: string;
+  /** The provider model that produced the audio (of the configured sweep list). */
+  model: string;
+};
+
+/** Structured refusal when the caller exhausted their daily synthesis quota
+ *  (the reset date rides in the human `error` message — the kernel carries
+ *  `details` only for validation-class errors). */
+export type AiQuotaExceededError = {
+  error: string;
+  code: "AI_QUOTA_EXCEEDED";
+};
+
+// ── Endpoints (the full wire surface) ─────────────────────────────────────────
 //
 //   GET    /api/v1/:entity              list (page, pageSize, q, sort, order, filters)
 //   POST   /api/v1/:entity              create  (body = insert payload)
