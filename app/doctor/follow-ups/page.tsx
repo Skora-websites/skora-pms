@@ -10,6 +10,7 @@ import {
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { PageHeader, EmptyState, StatusBadge, QuickContactActions } from "@/components/ui/dashboard-ui";
 import { FollowUpList } from "@/components/mobile-view/follow-ups-list";
+import { webMay } from "@/lib/authz/web";
 import { formatDate, formatDateTime, todayStr } from "@/lib/utils";
 import { NewFollowUpForm, FollowUpFlowActions, ReminderActions } from "./follow-up-forms";
 import { getPatientNoShowRisk } from "@/lib/queries/no-show";
@@ -19,6 +20,8 @@ export const metadata: Metadata = { title: "Follow Ups · Doctor" };
 
 export default async function FollowUpsPage() {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the same matrix requireWriteScope("follow-up-status-update") enforces.
+  const canUpdateFollowUps = await webMay(user, "follow-ups", "update");
   const doctorId = resolvePracticeDoctorId(user);
   // Owner doctors + receptionists see the practice's follow-ups; a member
   // doctor sees strictly their own patients' follow-ups.
@@ -127,6 +130,7 @@ export default async function FollowUpsPage() {
                               consultationId={f.id}
                               status={f.followUpStatus ?? "pending"}
                               patientPhone={f.patientPhone}
+                              canUpdate={canUpdateFollowUps}
                             />
                           </td>
                         </tr>
@@ -193,7 +197,7 @@ export default async function FollowUpsPage() {
                     {r.note && <p className="mt-2 rounded-lg bg-surface-subtle px-2.5 py-1.5 text-xs text-slate-600">{r.note}</p>}
                     {(r.status ?? "pending") === "pending" && (
                       <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
-                        <ReminderActions reminderId={r.id} status={r.status ?? "pending"} />
+                        <ReminderActions reminderId={r.id} status={r.status ?? "pending"} canUpdate={canUpdateFollowUps} />
                       </div>
                     )}
                   </div>

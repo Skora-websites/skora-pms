@@ -11,6 +11,7 @@ import {
 import { listDoctorIdsFor } from "@/lib/queries/clinic";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { TestBookingsTable } from "./test-bookings-table";
+import { webMay } from "@/lib/authz/web";
 import { BookingForm } from "./booking-form";
 import { VendorManager } from "./vendor-manager";
 import { TestManager } from "./test-manager";
@@ -23,6 +24,13 @@ export default async function TestBookingsPage({
   searchParams: Promise<{ status?: string; q?: string; page?: string }>;
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: controls render from the server's answer —
+  // the same matrix requireWriteScope("test-booking-*") enforces.
+  const [canEditBookings, canDeleteBookings, canManageTests] = await Promise.all([
+    webMay(user, "test-bookings", "update"),
+    webMay(user, "test-bookings", "delete"),
+    webMay(user, "test-bookings", "create"),
+  ]);
   const doctorId = resolvePracticeDoctorId(user);
   const params = await searchParams;
 
@@ -50,7 +58,7 @@ export default async function TestBookingsPage({
         action={
           <div className="flex flex-wrap gap-2">
             <VendorManager vendors={vendors} />
-            <TestManager tests={tests} />
+            <TestManager tests={tests} canManage={canManageTests} />
             <BookingForm vendors={vendors} tests={tests} />
           </div>
         }
@@ -63,7 +71,7 @@ export default async function TestBookingsPage({
           description="Create a booking for a lab test — the vendor gets a secure upload link and the bill syncs to income automatically."
         />
       ) : (
-        <TestBookingsTable bookings={bookings} vendors={vendors} tests={tests} />
+        <TestBookingsTable bookings={bookings} vendors={vendors} tests={tests} canEdit={canEditBookings} canDelete={canDeleteBookings} />
       )}
 
       {(page > 1 || hasMore) && (

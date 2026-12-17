@@ -18,13 +18,15 @@ import type { CurrentUser } from "../../../lib/auth/user";
  */
 
 test("the matrix ceiling refuses an operation the registry would allow", () => {
-  // A registry-shaped config granting doctors update on staff-admin rows:
-  // the matrix leaves doctors read-only there, so can() must refuse.
+  // A registry-shaped config granting a patient update on staff-admin rows:
+  // the patient role has NO staff-admin cell at all, so can() must refuse.
+  // (Doctors hold the area module-gated since the parity sweep — they run
+  // practice-level role management at /doctor/roles.)
   const cfg = {
     area: "staff-admin",
-    ops: { update: ["doctor"] },
+    ops: { update: ["patient"] },
   } as unknown as EntityConfig;
-  assert.equal(can(cfg, "update", "doctor"), false);
+  assert.equal(can(cfg, "update", "patient"), false);
 });
 
 test("a matrix-granted, registry-listed operation passes can()", () => {

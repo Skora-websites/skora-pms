@@ -13,12 +13,17 @@ import { PageHeader } from "@/components/ui/dashboard-ui";
 import { RoleForm } from "./role-form";
 import { RoleCardActions } from "./role-card-actions";
 import { StaffPermissionManager } from "./staff-permission-manager";
+import { webMay } from "@/lib/authz/web";
 import { getAllPermissions } from "./actions";
 
 export const metadata: Metadata = { title: "Roles & Permissions · Doctor" };
 
 export default async function RolesPage() {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the staff-admin authority the roles actions
+  // (requireDoctorPermission("roles-*")) enforce — the roles-permissions
+  // module grant decides, exactly as the matrix cell does.
+  const canManageStaff = await webMay(user, "staff-admin", "update");
   const doctorId = resolvePracticeDoctorId(user);
 
   // Reads stay open on every plan (a Package 1 practice must still see its
@@ -67,7 +72,7 @@ export default async function RolesPage() {
                 <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-100 text-brand-800">
                   <ShieldCheck className="h-5 w-5" />
                 </span>
-                <RoleCardActions role={r} modules={permissionModules} />
+                {canManageStaff && <RoleCardActions role={r} modules={permissionModules} />}
               </div>
               <h3 className="mt-4 text-[17px] font-semibold tracking-[-0.01em] text-ink">{r.name}</h3>
               <p className="mt-1 text-sm text-slate-500">
@@ -79,7 +84,7 @@ export default async function RolesPage() {
       )}
 
       <div className="mt-10">
-        <StaffPermissionManager receptionists={receptionists} modules={permissionModules} />
+        {canManageStaff && <StaffPermissionManager receptionists={receptionists} modules={permissionModules} />}
       </div>
     </div>
   );

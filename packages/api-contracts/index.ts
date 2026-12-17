@@ -400,6 +400,36 @@ export type PermissionAreaAnswer = {
   operations: string[];
 };
 
+/** One cross-clinic share grant as the patient/doctor share surfaces see it
+ * (specs/tenant-isolation). */
+export type ShareGrantView = {
+  id: number;
+  status: "active" | "expired" | "revoked" | "pending_consent";
+  basis: "consent" | "emergency";
+  categories: string[];
+  validFrom: string;
+  validUntil: string;
+};
+
+/** GET /api/mobile/record-shares → `{ data }`. */
+export type ShareGrantsResponse = { grants: ShareGrantView[] };
+
+/** PATCH /api/mobile/record-shares — the patient's consent decision. */
+export type ShareDecision = "consent" | "decline";
+
+/** One caregiver grant as the patient's management surface sees it. */
+export type CaregiverGrantView = {
+  guardianUserId: number;
+  guardianName: string | null;
+  guardianEmail: string | null;
+  categories: string[];
+  status: "active" | "revoked";
+  grantedAt: string;
+};
+
+/** GET /api/mobile/patient/caregivers → `{ data }`. */
+export type CaregiverGrantsResponse = { grants: CaregiverGrantView[] };
+
 /** GET /api/mobile/me/permissions → `{ data }`. */
 export type MyPermissionsResponse = {
   role: string;

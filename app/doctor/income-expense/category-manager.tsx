@@ -17,7 +17,14 @@ const initialState = { error: null as string | null };
  * Expenses-only, so income categories are no longer manageable here. Income
  * categories used by legacy entries are left untouched in the database.
  */
-export function CategoryManager({ expenseTypes }: { expenseTypes: Category[] }) {
+export function CategoryManager({
+  expenseTypes,
+  canManage = false,
+}: {
+  expenseTypes: Category[];
+  /** specs/ui-permission-parity: from the server's permission answer. */
+  canManage?: boolean;
+}) {
   const [createState, createAction, createPending] = useActionState(createExpenseType, initialState);
   const [editing, setEditing] = useState<Category | null>(null);
   const [editState, editAction, editPending] = useActionState(updateExpenseType, initialState);
@@ -59,6 +66,9 @@ export function CategoryManager({ expenseTypes }: { expenseTypes: Category[] }) 
 
   return (
     <div className="card p-7">
+      {canManage ? null : (
+        <p className="mb-4 text-xs text-slate-400">Category management requires the income-expense permission.</p>
+      )}
       <div className="flex items-center gap-3">
         <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-100 text-brand-800">
           <Tag className="h-4 w-4" />
@@ -69,6 +79,7 @@ export function CategoryManager({ expenseTypes }: { expenseTypes: Category[] }) 
         </div>
       </div>
 
+      {canManage ? (
       <form action={createAction} className="mt-5 space-y-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4">
         <div>
           <label htmlFor="cat-name" className="label">New expense category</label>
@@ -82,6 +93,7 @@ export function CategoryManager({ expenseTypes }: { expenseTypes: Category[] }) 
           {createPending ? "Adding..." : "Add expense category"}
         </button>
       </form>
+      ) : null}
 
       <ul className="mt-5 divide-y divide-slate-100">
         {expenseTypes.length === 0 && (
@@ -92,24 +104,26 @@ export function CategoryManager({ expenseTypes }: { expenseTypes: Category[] }) 
         {expenseTypes.map((c) => (
           <li key={c.id} className="flex items-center justify-between gap-3 py-3">
             <p className="text-sm font-semibold text-ink">{c.name}</p>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => setEditing(c)}
-                aria-label={`Edit ${c.name}`}
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-700"
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </button>
-              <button
-                type="button"
-                onClick={() => handleDelete(c.id)}
-                aria-label={`Delete ${c.name}`}
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            {canManage ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setEditing(c)}
+                  aria-label={`Edit ${c.name}`}
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-brand-700"
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleDelete(c.id)}
+                  aria-label={`Delete ${c.name}`}
+                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : null}
           </li>
         ))}
       </ul>

@@ -287,11 +287,15 @@ export const MATRIX: Record<CapabilityArea, Partial<Record<AuthzRole, AreaGrant>
   "staff-admin": {
     // The admin tier (requireAdminTier parity): managers reach staff
     // administration through their module-gated pages, owners without a
-    // gate — the same tier the /admin shell admits. Doctors and
-    // receptionists hold READ-ONLY directory visibility (the staff list the
-    // generic surface exposes them today).
-    doctor: { ops: ["list", "read"] },
-    receptionist: { ops: ["list", "read"] },
+    // gate — the same tier the /admin shell admits.
+    //
+    // The DOCTOR tier runs its own practice-level staff/role management at
+    // /doctor/roles, gated by the `roles-permissions` module (the layout
+    // gate + requireDoctorPermission("roles-*")) — the matrix mirrors that:
+    // the module grant decides, exactly as today (sweep finding, change
+    // complete-web-ui-permission-parity task 1.6).
+    doctor: gated(AUTHZ_OPERATIONS, "roles-permissions"),
+    receptionist: gated(AUTHZ_OPERATIONS, "roles-permissions"),
     manager: { ops: AUTHZ_OPERATIONS },
     admin: { ops: AUTHZ_OPERATIONS },
     super_admin: { ops: AUTHZ_OPERATIONS },

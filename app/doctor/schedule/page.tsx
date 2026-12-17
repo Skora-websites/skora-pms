@@ -9,6 +9,7 @@ import {
 } from "@/lib/queries/clinic";
 import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { AddClinicForm } from "./add-clinic-form";
+import { webMay } from "@/lib/authz/web";
 import { ClinicCardActions } from "./clinic-card-actions";
 import { ScheduleManager } from "./schedule-manager";
 import { WorkingHoursCard } from "./working-hours-card";
@@ -29,6 +30,9 @@ export default async function SchedulePage() {
   // front desk see the schedule read-first.
   const isClinicOwnerDoctor =
     user.role === "doctor" && (clinics.length === 0 || clinics.some((c) => c.doctorId === doctorId));
+  // specs/ui-permission-parity: the same schedule authority the write
+  // actions (requireWriteScope "schedule-*") enforce.
+  const canManageSchedule = await webMay(user, "schedule", "update");
   // Members + schedules + owner flags in a constant number of set-based
   // queries (F-05) instead of a sequential per-clinic loop.
   const { membersByClinic, ownerByClinic } = await getClinicMembersWithSchedules(
@@ -127,7 +131,12 @@ export default async function SchedulePage() {
                     </span>
                   </div>
                 </div>
-                <ClinicCardActions clinic={clinic} />
+                {/* specs/ui-permission-parity: edit/delete render for the clinic's
+                owner doctor holding the schedule authority — the same rules
+                deleteClinic/editClinic enforce. */}
+                {(user.role === "doctor" && ownerByClinic.get(clinic.id) === true && canManageSchedule) ? (
+                  <ClinicCardActions clinic={clinic} />
+                ) : null}
               </div>
 
               <div className="p-6">

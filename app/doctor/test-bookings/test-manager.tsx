@@ -9,7 +9,7 @@ const initialState = { error: null as string | null };
 
 type Test = { id: number; name: string; description: string | null; price: string | null };
 
-export function TestManager({ tests }: { tests: Test[] }) {
+export function TestManager({ tests, canManage = false }: { tests: Test[]; canManage?: boolean }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Test | null>(null);
   const [state, formAction, pending] = useActionState(editing ? updateTest : createTest, initialState);
@@ -30,10 +30,12 @@ export function TestManager({ tests }: { tests: Test[] }) {
 
   return (
     <>
+      {canManage ? (
       <button type="button" onClick={() => setOpen(true)} className="btn-secondary">
         <FlaskConical className="h-4 w-4" />
         Tests
       </button>
+      ) : null}
 
       {open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" onClick={close}>

@@ -8,6 +8,7 @@ import { PageHeader, EmptyState } from "@/components/ui/dashboard-ui";
 import { TransactionList } from "@/components/mobile-view/transactions-list";
 import { TransactionForm } from "./transaction-form";
 import { TransactionRowActions } from "./transaction-row-actions";
+import { webMay } from "@/lib/authz/web";
 import { CategoryManager } from "./category-manager";
 import { formatINR, formatDate } from "@/lib/utils";
 import { cn } from "@/lib/utils";
@@ -35,6 +36,16 @@ export default async function IncomeExpensePage({
   searchParams: Promise<{ period?: string; page?: string }>;
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the action controls render from the SERVER's
+  // permission answer — the same matrix the income-expense write routes
+  // (requireWriteScope) enforce.
+  const [canEditLedger, canDeleteLedger, canUpdateLedgerStatus, canManageLedgerCategories] =
+    await Promise.all([
+      webMay(user, "ledger", "update"),
+      webMay(user, "ledger", "delete"),
+      webMay(user, "ledger", "update"),
+      webMay(user, "ledger", "create"),
+    ]);
   const doctorId = resolvePracticeDoctorId(user);
   const { period: periodRaw } = await searchParams;
   const period: Period = periodRaw === "month" || periodRaw === "last_month" ? periodRaw : "all";
@@ -118,7 +129,7 @@ export default async function IncomeExpensePage({
 
         <div className="min-w-0 space-y-6">
           <TransactionForm expenseTypes={expenseTypes} />
-          <CategoryManager expenseTypes={expenseTypes} />
+          <CategoryManager expenseTypes={expenseTypes} canManage={canManageLedgerCategories} />
         </div>
       </div>
 

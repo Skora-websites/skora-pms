@@ -6,6 +6,7 @@ import { getMedicineInventory } from "@/lib/queries/doctor";
 import { PageHeader } from "@/components/ui/dashboard-ui";
 import { MedicineStockControl } from "@/components/doctor/medicine-stock";
 import { AddMedicineButton, MedicineCardActions } from "./medicine-forms";
+import { webMay } from "@/lib/authz/web";
 
 export const metadata: Metadata = { title: "Shop · Medicine Inventory · Doctor" };
 
@@ -26,7 +27,14 @@ export default async function ShopPage({
 }: {
   searchParams: Promise<{ q?: string; form?: string; page?: string }>;
 }) {
-  await requireRole(["doctor", "receptionist"]);
+  const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the same shop authority the generic CRUD
+  // registry (can()) enforces for medicines.
+  const [canCreateMedicine, canUpdateMedicine, canDeleteMedicine] = await Promise.all([
+    webMay(user, "shop", "create"),
+    webMay(user, "shop", "update"),
+    webMay(user, "shop", "delete"),
+  ]);
   const { q, form, page: pageParam } = await searchParams;
   const requestedPage = Number(pageParam);
   const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
@@ -45,7 +53,7 @@ export default async function ShopPage({
       <PageHeader
         title="Medicine Inventory"
         subtitle={`${data.total} medicine${data.total === 1 ? "" : "s"} in the shared catalogue · ${data.totalUnits} unit${data.totalUnits === 1 ? "" : "s"} available${data.outOfStock > 0 ? ` · ${data.outOfStock} out of stock` : ""}`}
-        action={<AddMedicineButton />}
+        action={<AddMedicineButton canCreate={canCreateMedicine} />}
       />
 
       {/* Search + filter bar */}
@@ -99,7 +107,7 @@ export default async function ShopPage({
           </p>
           {!q && (
             <div className="mt-5">
-              <AddMedicineButton />
+              <AddMedicineButton canCreate={canCreateMedicine} />
             </div>
           )}
         </div>
@@ -128,6 +136,8 @@ export default async function ShopPage({
                       form: m.form,
                       unit: m.unit,
                     }}
+                    canUpdate={canUpdateMedicine}
+                    canDelete={canDeleteMedicine}
                   />
                 </div>
                 <MedicineStockControl medicineId={m.id} initialQuantity={m.quantityAvailable ?? 0} />

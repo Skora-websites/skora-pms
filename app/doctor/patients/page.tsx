@@ -6,6 +6,7 @@ import { getDoctorPatients, resolvePracticeDoctorId } from "@/lib/queries/doctor
 import { PageHeader, EmptyState, StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, initials } from "@/lib/utils";
 import { ExportPatientsButton } from "./export-button";
+import { webMay } from "@/lib/authz/web";
 
 export const metadata: Metadata = { title: "Registrations · Doctor" };
 
@@ -15,6 +16,10 @@ export default async function PatientsPage({
   searchParams: Promise<{ q?: string; start_date?: string; end_date?: string }>;
 }) {
   const user = await requireRole(["doctor", "receptionist"]);
+  // specs/ui-permission-parity: the export affordance follows the same
+  // registrations-module authority the export endpoint (authorizeFloor
+  // patients/list) enforces.
+  const canExportPatients = await webMay(user, "patients", "read");
   const doctorId = resolvePracticeDoctorId(user);
   const { q, start_date, end_date } = await searchParams;
   const patients = await getDoctorPatients(doctorId, q, start_date, end_date);
@@ -62,7 +67,7 @@ export default async function PatientsPage({
           />
         </div>
         <button type="submit" className="btn-primary shrink-0">Search</button>
-        <ExportPatientsButton />
+        <ExportPatientsButton canExport={canExportPatients} />
       </form>
 
       {patients.length === 0 ? (

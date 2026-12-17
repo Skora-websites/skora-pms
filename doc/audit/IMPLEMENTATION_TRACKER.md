@@ -212,3 +212,25 @@ across routes, services and CRUD), plus the grant-lifecycle/parity completion in
    review the financial + clinical write cells (tasks.md 5.3 note) before tightening anything.
 4. **Emergency cross-clinic grants**: the grant rows support basis='emergency' but no flow creates
    them yet — deliberately deferred until the operator defines the emergency-reading policy.
+
+---
+
+# Implementation Tracker — complete-web-ui-permission-parity (follow-up)
+
+Change: `complete-web-ui-permission-parity` (skip_specs — completes the shipped ui-permission-parity
+requirement; no spec-level behavior change). Implemented 2026-12-17. Backend-only.
+
+## Delivered
+- `webMay` wired into the remaining action-bearing doctor panels: income-expense (row actions +
+  status select + category manager), test-bookings (row edit/delete + tests manager), follow-ups
+  (flow actions degrade to contact-only; reminder actions), schedule (clinic card actions per-clinic
+  owner + schedule authority), patients (export button + patient delete button), shop (add/edit/
+  delete medicine), roles (role card actions + staff permission manager).
+- Residue sweep: appointments rows were already permission-gated; chat edit/delete already gated by
+  `m.isMine` + server senderId scoping; emergency panel has no write controls.
+- Matrix accuracy fix surfaced by the sweep: `staff-admin` now carries module-gated doctor/
+  receptionist cells (`roles-permissions`) mirroring the /doctor/roles reality; one escalation-test
+  premise updated accordingly (patient has no staff-admin cell — the ceiling test now uses it).
+
+## Gates
+Backend tsc 0 · 393 tests / 392 pass / 0 fail / 1 skip · 151 actions guarded · 123 routes · CI pending push.

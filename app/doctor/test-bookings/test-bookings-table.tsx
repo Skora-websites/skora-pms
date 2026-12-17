@@ -57,12 +57,17 @@ export function TestBookingsTable({
   vendors,
   tests,
   patientBaseHref = "/doctor/patients",
+  canEdit = false,
+  canDelete = false,
 }: {
   bookings: BookingRow[];
   vendors: Vendor[];
   tests: Test[];
   /** Panel prefix for patient links (admin tier uses /admin/patients). */
   patientBaseHref?: string;
+  /** specs/ui-permission-parity: from the server's permission answer. */
+  canEdit?: boolean;
+  canDelete?: boolean;
 }) {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [editing, setEditing] = useState<BookingRow | null>(null);
@@ -251,9 +256,12 @@ export function TestBookingsTable({
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
-                <button type="button" title="Edit booking" onClick={() => setEditing(b)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
-                  <Pencil className="h-4 w-4" />
-                </button>
+                {/* specs/ui-permission-parity: from the server's answer. */}
+                {canEdit ? (
+                  <button type="button" title="Edit booking" onClick={() => setEditing(b)} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                    <Pencil className="h-4 w-4" />
+                  </button>
+                ) : null}
                 <button type="button" title="Regenerate upload link" onClick={() => run(b.id, () => regenerateUploadLink(b.id))} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
                   <RefreshCw className="h-4 w-4" />
                 </button>
@@ -262,6 +270,7 @@ export function TestBookingsTable({
                   title="Delete booking"
                   onClick={() => { if (confirm(`Delete test booking for ${b.patientName}?`)) run(b.id, () => deleteTestBooking(b.id)); }}
                   className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                  hidden={!canDelete}
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>

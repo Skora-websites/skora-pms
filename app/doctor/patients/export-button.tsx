@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 
-export function ExportPatientsButton() {
+export function ExportPatientsButton({ canExport = true }: { canExport?: boolean }) {
   return (
     <button
       type="button"
@@ -18,6 +18,7 @@ export function ExportPatientsButton() {
         window.open(url, "_blank");
       }}
       className="btn-secondary shrink-0"
+      hidden={!canExport}
     >
       <Download className="h-4 w-4" /> Export CSV
     </button>

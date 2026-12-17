@@ -129,8 +129,9 @@ function MedicineDialogForm({ mode, medicine, open, onClose }: MedicineFormProps
 }
 
 /** Page-header button + "add medicine" dialog. */
-export function AddMedicineButton() {
+export function AddMedicineButton({ canCreate = true }: { canCreate?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (!canCreate) return null; // specs/ui-permission-parity
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className="btn-primary">
@@ -145,8 +146,13 @@ export function AddMedicineButton() {
 /** Per-card Edit / Delete controls. */
 export function MedicineCardActions({
   medicine,
+  canUpdate = true,
+  canDelete = true,
 }: {
   medicine: { id: number; name: string; strength: string | null; form: string | null; unit: string | null };
+  /** specs/ui-permission-parity: from the server's permission answer. */
+  canUpdate?: boolean;
+  canDelete?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -163,6 +169,7 @@ export function MedicineCardActions({
 
   return (
     <div className="flex items-center gap-1">
+      {canUpdate ? (
       <button
         type="button"
         onClick={() => setEditing(true)}
@@ -172,6 +179,8 @@ export function MedicineCardActions({
         <Pencil className="h-3 w-3" />
         Edit
       </button>
+      ) : null}
+      {canDelete ? (
       <button
         type="button"
         disabled={pending}
@@ -182,6 +191,7 @@ export function MedicineCardActions({
         {pending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
         Delete
       </button>
+      ) : null}
       {error && <p className="mt-1 text-[11px] font-medium text-rose-600">{error}</p>}
       <MedicineDialogForm mode="edit" medicine={medicine} open={editing} onClose={() => setEditing(false)} />
     </div>

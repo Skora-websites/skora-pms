@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, CalendarPlus, Phone, Mail, MapPin, Stethoscope, Pencil } from "lucide-react";
 import { requireRole } from "@/lib/auth/guard";
 import { canBookAppointments } from "@/lib/auth/user";
+import { webMay } from "@/lib/authz/web";
 import { getPatientById, getPatientPhotoPath, resolvePracticeDoctorId } from "@/lib/queries/doctor";
 import { StatusBadge } from "@/components/ui/dashboard-ui";
 import { formatDate, initials } from "@/lib/utils";
@@ -27,6 +28,9 @@ export default async function PatientDetailPage({
   const doctorId = resolvePracticeDoctorId(user);
   // Booking UI follows the "appointments-create" gate (roles/permissions audit §2.3).
   const canBook = await canBookAppointments(user);
+  // specs/ui-permission-parity: the delete affordance follows the same
+  // registrations authority deletePatient (requireWriteScope) enforces.
+  const canDeletePatient = await webMay(user, "patients", "delete");
   const { id } = await params;
   const data = await getPatientById(doctorId, Number(id));
   if (!data) notFound();
@@ -80,7 +84,7 @@ export default async function PatientDetailPage({
               <Link href={`/doctor/patients/${patient.id}/edit`} className="btn-secondary !py-2 text-xs">
                 <Pencil className="h-3.5 w-3.5" /> Edit
               </Link>
-              <DeletePatientButton patientId={patient.id} patientName={patient.name} />
+              {canDeletePatient && <DeletePatientButton patientId={patient.id} patientName={patient.name} />}
               {/* Booking is front-desk only — doctors and trimmed staff never see it. */}
               {canBook && (
                 <Link href={`/doctor/appointments/book?patient=${patient.id}`} className="btn-primary !py-2 text-xs">

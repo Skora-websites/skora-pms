@@ -41,10 +41,19 @@ export function TransactionRowActions({
   tx,
   incomeTypes,
   expenseTypes,
+  canEdit = false,
+  canDelete = false,
+  canUpdateStatus = false,
 }: {
   tx: Transaction;
   incomeTypes: Category[];
   expenseTypes: Category[];
+  /** specs/ui-permission-parity: rendered from the server's permission
+   * answer (webMay) — a caller without the ledger authority sees read-only
+   * rows, never controls the server would refuse. */
+  canEdit?: boolean;
+  canDelete?: boolean;
+  canUpdateStatus?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -73,16 +82,20 @@ export function TransactionRowActions({
             <Paperclip className="h-3.5 w-3.5" />
           </a>
         )}
-        <button
-          type="button"
-          disabled={isBillingLinked}
-          onClick={() => setEditing(true)}
-          title={isBillingLinked ? "Auto-generated from a bill" : "Edit"}
-          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </button>
-        <DeleteTransactionButton txId={tx.id} disabled={isBillingLinked} billingLinked={isBillingLinked} />
+        {canEdit ? (
+          <button
+            type="button"
+            disabled={isBillingLinked}
+            onClick={() => setEditing(true)}
+            title={isBillingLinked ? "Auto-generated from a bill" : "Edit"}
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-brand-800 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+        ) : null}
+        {canDelete ? (
+          <DeleteTransactionButton txId={tx.id} disabled={isBillingLinked} billingLinked={isBillingLinked} />
+        ) : null}
       </div>
 
       {editing && (
@@ -94,7 +107,7 @@ export function TransactionRowActions({
         />
       )}
 
-      {!isBillingLinked && (
+      {!isBillingLinked && canUpdateStatus && (
         <div className="mt-2 flex justify-end">
           <select
             value={tx.status ?? "pending"}

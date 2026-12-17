@@ -135,10 +135,13 @@ export function FollowUpFlowActions({
   consultationId,
   status,
   patientPhone,
+  canUpdate = false,
 }: {
   consultationId: number;
   status: string;
   patientPhone?: string | null;
+  /** specs/ui-permission-parity: from the server's permission answer. */
+  canUpdate?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +165,15 @@ export function FollowUpFlowActions({
   if (status !== "pending" && status !== "rescheduled") {
     // Terminal states show nothing actionable (badge already communicates it).
     return null;
+  }
+  // specs/ui-permission-parity: without the follow-up authority the row is
+  // contact-only — the server refuses these writes anyway.
+  if (!canUpdate) {
+    return patientPhone ? (
+      <div className="inline-flex items-center justify-end">
+        <QuickContactActions phone={patientPhone} size="xs" />
+      </div>
+    ) : null;
   }
 
   return (
@@ -246,14 +258,17 @@ export function FollowUpFlowActions({
 export function ReminderActions({
   reminderId,
   status,
+  canUpdate = false,
 }: {
   reminderId: number;
   status: string;
+  /** specs/ui-permission-parity: from the server's permission answer. */
+  canUpdate?: boolean;
 }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
-  if (status !== "pending") return null;
+  if (status !== "pending" || !canUpdate) return null;
 
   return (
     <div className="inline-flex flex-col items-end">
