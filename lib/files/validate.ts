@@ -73,9 +73,9 @@ export async function validateMedicalUpload(opts: {
   }
 
   if (kind === "pdf") {
-    // BOM-prefixed PDFs start at offset 3 (see sniffDocument); scan from the
-    // header so the marker scan cannot be fooled by a prefix.
-    const start = opts.bytes.subarray(0, 3).toString("latin1") === "\uEFfFBBBF" ? 3 : 0;
+    // A UTF-8 BOM before the header (sniffDocument accepts it) is skipped so
+    // the marker scan cannot be fooled by a prefix.
+    const start = opts.bytes[0] === 0xef && opts.bytes[1] === 0xbb && opts.bytes[2] === 0xbf ? 3 : 0;
     const text = opts.bytes.subarray(start).toString("latin1");
     if (!text.includes("%%EOF")) {
       return { ok: false, reason: "The PDF file is truncated or malformed." };

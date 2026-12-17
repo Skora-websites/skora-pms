@@ -83,3 +83,15 @@ test("a real PNG passes", async () => {
   assert.equal(r.ok, true);
   if (r.ok) assert.equal(r.kind, "png");
 });
+
+test("a BOM-prefixed PDF passes and its markers are still scanned", async () => {
+  const bomPdf = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("%PDF-1.4 ok %%EOF")]);
+  const ok = await validateMedicalUpload({ bytes: bomPdf, declaredType: "application/pdf", maxBytes: 5 * 1024 * 1024 });
+  assert.equal(ok.ok, true);
+  const hostile = Buffer.concat([
+    Buffer.from([0xef, 0xbb, 0xbf]),
+    Buffer.from("%PDF-1.4 /JavaScript (evil) %%EOF"),
+  ]);
+  const bad = await validateMedicalUpload({ bytes: hostile, declaredType: "application/pdf", maxBytes: 5 * 1024 * 1024 });
+  assert.equal(bad.ok, false, "a BOM must not hide a hostile marker");
+});
